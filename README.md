@@ -4,7 +4,9 @@ This is a standalone rebuild from a workflow description. The original script an
 
 ![Filled preview](examples/studio.png)
 
-[Numbered outline](examples/outline.png) · [Sample two-page PDF](examples/coast.pdf)
+![Numbered outline](examples/outline.png)
+
+[Sample two-page PDF](examples/coast.pdf)
 
 ## Start locally
 
