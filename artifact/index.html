@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Paint by Numbers</title>
-<meta name="claude:search" content="A paint-by-numbers maker that turns an uploaded photo into a numbered outline to paint and a filled color preview with a numbered color key. Adjust colors, detail and the smallest area, compare outline and finished picture with a drag slider, tap areas to paint them in, pull paint colors from a screenshot of a paint set&#39;s color chart, and save a printable two-page PDF or PNG images. Clean iOS-style app with a pinned preview, compact tabbed settings on phones and story-style color swatches.">
+<meta name="claude:search" content="A paint-by-numbers maker that turns an uploaded photo into a numbered outline to paint and a filled color preview with a numbered color key. Adjust colors, detail and the smallest area, compare outline and finished picture with a drag slider, tap areas to paint them in, pull paint colors from a screenshot of a paint set&#39;s color chart that you can crop to just the swatches, and save a printable two-page PDF or PNG images. Clean iOS-style app with a pinned preview, compact tabbed settings on phones and story-style color swatches.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -160,6 +160,27 @@ body.dragging .chartzone{outline-color:var(--accent)}
 .chartEmpty .pill{margin-top:6px}
 .chartWrap{position:relative;max-width:100%;line-height:0}
 #chartCv{display:block;max-width:100%;max-height:min(44vh,520px);width:auto;height:auto;border-radius:12px;cursor:crosshair;touch-action:manipulation}
+.zonebar{display:flex;justify-content:center;width:100%;margin-top:8px}
+.cropBtn{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 16px 0 13px;border-radius:20px;background:var(--card);box-shadow:0 0 0 .5px var(--line);font-size:15px;font-weight:600}
+.cropping .zonebar,.cropping #marks,.cropping #chartTools,.cropping .sfoot{display:none}
+.cropping .chartWrap{touch-action:none;cursor:crosshair}
+.cropping #chartCv{cursor:inherit}
+#cropLayer{position:absolute;inset:0}
+.dim{position:absolute;background:rgba(0,0,0,.52);pointer-events:none}
+#cropBox{position:absolute;border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35),inset 0 0 0 1px rgba(0,0,0,.2);cursor:move;outline:none;background:linear-gradient(90deg,transparent calc(33.33% - .5px),rgba(255,255,255,.4) calc(33.33% - .5px) calc(33.33% + .5px),transparent 0,transparent calc(66.67% - .5px),rgba(255,255,255,.4) calc(66.67% - .5px) calc(66.67% + .5px),transparent 0),linear-gradient(transparent calc(33.33% - .5px),rgba(255,255,255,.4) calc(33.33% - .5px) calc(33.33% + .5px),transparent 0,transparent calc(66.67% - .5px),rgba(255,255,255,.4) calc(66.67% - .5px) calc(66.67% + .5px),transparent 0)}
+#cropBox:focus-visible{box-shadow:0 0 0 3px var(--accent)}
+.hd{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;touch-action:none}
+.hd::after{content:"";position:absolute;border:0 solid #fff;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
+.hd[data-h=nw],.hd[data-h=se]{cursor:nwse-resize}.hd[data-h=ne],.hd[data-h=sw]{cursor:nesw-resize}.hd[data-h=n],.hd[data-h=s]{cursor:ns-resize}.hd[data-h=e],.hd[data-h=w]{cursor:ew-resize}
+.hd[data-h=nw]{left:0;top:0}.hd[data-h=nw]::after{left:19px;top:19px;width:20px;height:20px;border-width:4px 0 0 4px}
+.hd[data-h=ne]{left:100%;top:0}.hd[data-h=ne]::after{right:19px;top:19px;width:20px;height:20px;border-width:4px 4px 0 0}
+.hd[data-h=sw]{left:0;top:100%}.hd[data-h=sw]::after{left:19px;bottom:19px;width:20px;height:20px;border-width:0 0 4px 4px}
+.hd[data-h=se]{left:100%;top:100%}.hd[data-h=se]::after{right:19px;bottom:19px;width:20px;height:20px;border-width:0 4px 4px 0}
+.hd[data-h=n]{left:50%;top:0}.hd[data-h=s]{left:50%;top:100%}.hd[data-h=n]::after,.hd[data-h=s]::after{left:11px;top:20px;width:22px;height:4px;background:#fff;border-radius:2px}
+.hd[data-h=e]{left:100%;top:50%}.hd[data-h=w]{left:0;top:50%}.hd[data-h=e]::after,.hd[data-h=w]::after{left:20px;top:11px;width:4px;height:22px;background:#fff;border-radius:2px}
+.cropbar{display:flex;gap:8px;width:100%;margin-top:10px}
+.cropbar .btn{flex:1 1 0}
+.cropTip{width:100%;margin:8px 2px 0;color:var(--muted);font-size:13px;text-align:center}
 .mark{position:absolute;display:grid;place-items:center;width:24px;height:24px;margin:-12px 0 0 -12px;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 5px rgba(0,0,0,.45);font:700 11px/1 -apple-system,Inter,system-ui,sans-serif;pointer-events:none}
 .potsHead{display:flex;justify-content:space-between;align-items:baseline;margin:0 2px 8px}
 .potsHead span{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
@@ -354,7 +375,14 @@ body.dragging .chartzone{outline-color:var(--accent)}
         <span>Pick the listing photo that shows every color, such as the color chart on the product page. You can also drop or paste it here.</span>
         <button class="pill" id="chartPick">Choose screenshot</button>
       </div>
-      <div class="chartWrap" id="chartWrap" hidden><canvas id="chartCv" width="1" height="1" aria-label="Paint chart. Tap a paint to add it."></canvas><div id="marks"></div></div>
+      <div class="chartWrap" id="chartWrap" hidden><canvas id="chartCv" width="1" height="1" aria-label="Paint chart. Tap a paint to add it."></canvas><div id="marks"></div>
+        <div id="cropLayer" hidden><div class="dim" id="dimT"></div><div class="dim" id="dimB"></div><div class="dim" id="dimL"></div><div class="dim" id="dimR"></div>
+          <div id="cropBox" tabindex="0" role="group" aria-label="Crop area. Drag it or its corners. Arrow keys move it, Shift with arrow keys resizes it, Enter crops."><span class="hd" data-h="nw"></span><span class="hd" data-h="n"></span><span class="hd" data-h="ne"></span><span class="hd" data-h="e"></span><span class="hd" data-h="se"></span><span class="hd" data-h="s"></span><span class="hd" data-h="sw"></span><span class="hd" data-h="w"></span></div>
+        </div>
+      </div>
+      <div class="zonebar" id="zoneBar" hidden><button class="cropBtn" id="cropBtn" aria-label="Crop the screenshot"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>Crop</button></div>
+      <p class="cropTip" id="cropTip" hidden>Drag the corners to frame just the color chart, or drag across the picture to draw a new frame.</p>
+      <div class="cropbar" id="cropBar" hidden><button class="btn" id="cropReset">Full picture</button><button class="btn" id="cropCancel">Cancel</button><button class="btn primary" id="cropDone">Crop</button></div>
     </div>
     <div id="chartTools" hidden>
       <div class="potsHead"><b>Paint pots</b><span id="potCount">0 of 24</span></div>
@@ -377,7 +405,7 @@ body.dragging .chartzone{outline-color:var(--accent)}
         <button class="btn" id="potClear">Clear</button>
         <button class="btn" id="chartNew">New screenshot</button>
       </div>
-      <p class="note">Find swatches reads solid color patches in rows. Pick main colors works on any picture but can catch labels, caps or shadows. Neither can see white paint on a white background. For numbered pots, tap Clear, then tap each paint in pot order, white included. Screen colors are estimates of real paint.</p>
+      <p class="note">Find swatches reads solid color patches in rows. If it picks up text, product shots or a background, tap Crop under the picture and frame just the chart. Pick main colors works on any picture but can catch labels, caps or shadows. Neither can see white paint on a white background. For numbered pots, tap Clear, then tap each paint in pot order, white included. Screen colors are estimates of real paint.</p>
     </div>
     <div class="sfoot">
       <button class="btn primary" id="chartApply" disabled>Use these paints</button>
@@ -803,7 +831,9 @@ function closeSheet(){$('scrim').hidden=true}
 
 /* paints from a screenshot of a paint set's color chart */
 const chartCv=$('chartCv');
-let pots=[],potSel=-1,sugN=12,chartReady=false;
+let pots=[],potSel=-1,sugN=12,chartReady=false,handPicked=false;
+// The chart is kept at up to 3200px so a crop stays sharp; the canvas shows the crop at up to 1600px.
+let chartSrc=null,crop={x:0,y:0,w:1,h:1},cropping=false,draft=null,cropDrag=null;
 const chartOpen=()=>!$('chartScrim').hidden;
 const toHex=c=>'#'+c.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
 // Frequent, distinct shades, skipping white background, ordered roughly left to right, top to bottom.
@@ -941,15 +971,16 @@ async function loadChart(f){
   if(f.size>25*1024*1024){toast('Use a screenshot under 25 MB');return}
   const url=URL.createObjectURL(f);
   try{
-    const img=await loadImg(url),c=fitCanvas(img,1600);
-    chartCv.width=c.width;chartCv.height=c.height;
-    const x=chartCv.getContext('2d',{willReadFrequently:true});x.drawImage(c,0,0);
-    chartReady=true;$('chartEmpty').hidden=true;$('chartWrap').hidden=false;
+    const img=await loadImg(url);
+    if(cropping)cropEnd(false);
+    chartSrc=fitCanvas(img,3200);crop={x:0,y:0,w:1,h:1};showChart();
+    chartReady=true;$('chartEmpty').hidden=true;$('chartWrap').hidden=$('zoneBar').hidden=false;
     potSel=-1;findSwatches();
   }catch(e){toast("That screenshot couldn't be opened")}
   finally{URL.revokeObjectURL(url)}
 }
 function findSwatches(){
+  handPicked=false;
   const found=swatches();
   if(found.length>24){pots=found.slice(0,24);toast(`Found ${found.length} swatches. Kept the first 24, the most a palette holds.`)}
   else if(found.length>=2){pots=found;toast(`Found ${found.length} paint swatches`)}
@@ -962,20 +993,20 @@ function openChart(){
   $('chartScrim').hidden=false;
   (chartReady?$('detect'):$('chartPick')).focus();
 }
-function closeChart(){$('chartScrim').hidden=true;$('chartOpen').focus()}
+function closeChart(){if(cropping)cropEnd(false);$('chartScrim').hidden=true;$('chartOpen').focus()}
 $('chartOpen').onclick=openChart;
 $('chartPick').onclick=$('chartNew').onclick=()=>$('chartFile').click();
 $('chartFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)loadChart(f)};
 chartCv.addEventListener('click',e=>{
-  if(!chartReady)return;
+  if(!chartReady||cropping)return;
   const r=chartCv.getBoundingClientRect(),fx=clamp((e.clientX-r.left)/r.width),fy=clamp((e.clientY-r.top)/r.height),p={hex:sample(fx,fy),x:fx,y:fy};
   if(potSel>=0){pots[potSel]=p;potSel=-1}
   else if(pots.length>=24){toast('24 pots is the most a palette can hold');return}
   else pots.push(p);
-  renderPots();
+  handPicked=true;renderPots();
 });
 $('pots').addEventListener('click',e=>{const b=e.target.closest('.pot');if(!b)return;const i=+b.dataset.i;potSel=potSel===i?-1:i;renderPots()});
-$('editColor').addEventListener('input',e=>{if(potSel<0||!isHex(e.target.value))return;pots[potSel]={...pots[potSel],hex:e.target.value.toLowerCase()};renderPots()});
+$('editColor').addEventListener('input',e=>{if(potSel<0||!isHex(e.target.value))return;pots[potSel]={...pots[potSel],hex:e.target.value.toLowerCase()};handPicked=true;renderPots()});
 $('editDel').onclick=()=>{if(potSel<0)return;pots.splice(potSel,1);potSel=-1;renderPots()};
 $('potUndo').onclick=()=>{pots.pop();potSel=-1;renderPots()};
 $('potClear').onclick=()=>{pots=[];potSel=-1;renderPots()};
@@ -990,6 +1021,91 @@ $('chartApply').onclick=()=>{
 };
 $('chartX').onclick=closeChart;
 $('chartScrim').addEventListener('click',e=>{if(e.target===$('chartScrim'))closeChart()});
+/* cropping the chart screenshot */
+function showChart(full){
+  const c=full?{x:0,y:0,w:1,h:1}:crop,W=chartSrc.width,H=chartSrc.height;
+  const sx=Math.round(c.x*W),sy=Math.round(c.y*H),sw=Math.max(1,Math.round(c.w*W)),sh=Math.max(1,Math.round(c.h*H)),t=Math.min(1,1600/Math.max(sw,sh));
+  chartCv.width=Math.max(1,Math.round(sw*t));chartCv.height=Math.max(1,Math.round(sh*t));
+  const x=chartCv.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(chartSrc,sx,sy,sw,sh,0,0,chartCv.width,chartCv.height);
+}
+function drawCrop(){
+  const d=draft,pc=v=>(v*100).toFixed(3)+'%',b=$('cropBox').style;
+  b.left=pc(d.x);b.top=pc(d.y);b.width=pc(d.w);b.height=pc(d.h);
+  Object.assign($('dimT').style,{left:0,right:0,top:0,height:pc(d.y),borderRadius:'12px 12px 0 0'});
+  Object.assign($('dimB').style,{left:0,right:0,bottom:0,height:pc(1-d.y-d.h),borderRadius:'0 0 12px 12px'});
+  Object.assign($('dimL').style,{left:0,top:pc(d.y),width:pc(d.x),height:pc(d.h)});
+  Object.assign($('dimR').style,{right:0,top:pc(d.y),width:pc(1-d.x-d.w),height:pc(d.h)});
+}
+function cropStart(){
+  if(!chartReady||cropping)return;
+  cropping=true;draft={...crop};potSel=-1;showChart(true);
+  $('chartSheet').classList.add('cropping');$('cropLayer').hidden=$('cropBar').hidden=$('cropTip').hidden=false;
+  drawCrop();$('cropBox').focus({preventScroll:true});
+}
+function cropEnd(apply){
+  if(!cropping)return;
+  cropping=false;cropDrag=null;
+  $('chartSheet').classList.remove('cropping');$('cropLayer').hidden=$('cropBar').hidden=$('cropTip').hidden=true;
+  const old=crop;
+  if(apply){
+    const d=draft,full=d.x<.005&&d.y<.005&&d.x+d.w>.995&&d.y+d.h>.995;
+    crop=full?{x:0,y:0,w:1,h:1}:{...d};
+    // Keep tapped pots on the same spot of the picture; a pot outside the new frame keeps its color.
+    pots=pots.map(p=>{if(p.x==null)return p;const ax=old.x+p.x*old.w,ay=old.y+p.y*old.h,x=(ax-crop.x)/crop.w,y=(ay-crop.y)/crop.h;return x>=0&&x<=1&&y>=0&&y<=1?{...p,x,y}:{hex:p.hex}});
+  }
+  showChart();
+  const moved=['x','y','w','h'].some(k=>Math.abs(crop[k]-old[k])>1e-6);
+  if(apply&&moved&&!handPicked){findSwatches()}else renderPots();
+  if(apply&&moved&&handPicked)toast('Cropped. Your picked pots are kept.');
+  $('cropBtn').focus({preventScroll:true});
+}
+$('cropBtn').onclick=cropStart;
+$('cropDone').onclick=()=>cropEnd(true);
+$('cropCancel').onclick=()=>cropEnd(false);
+$('cropReset').onclick=()=>{draft={x:0,y:0,w:1,h:1};drawCrop()};
+{
+  const wrap=$('chartWrap');
+  const at=e=>{const r=chartCv.getBoundingClientRect();return{fx:clamp((e.clientX-r.left)/r.width),fy:clamp((e.clientY-r.top)/r.height),mx:Math.min(.5,28/r.width),my:Math.min(.5,28/r.height)}};
+  wrap.addEventListener('pointerdown',e=>{
+    if(!cropping||e.button>0)return;
+    e.preventDefault();
+    const {fx,fy}=at(e),d=draft,h=e.target.dataset&&e.target.dataset.h;
+    const inside=fx>=d.x&&fx<=d.x+d.w&&fy>=d.y&&fy<=d.y+d.h;
+    // Dragging inside a frame that already covers everything draws a new one.
+    cropDrag={h:h||(inside&&(d.w<.98||d.h<.98)?'move':'new'),fx,fy,o:{...d}};
+    wrap.setPointerCapture(e.pointerId);
+  });
+  wrap.addEventListener('pointermove',e=>{
+    if(!cropDrag)return;
+    const {fx,fy,mx,my}=at(e),g=cropDrag,o=g.o;
+    if(g.h==='new')draft={x:Math.min(g.fx,fx),y:Math.min(g.fy,fy),w:Math.abs(fx-g.fx),h:Math.abs(fy-g.fy)};
+    else if(g.h==='move')draft={...o,x:clamp(o.x+fx-g.fx,0,1-o.w),y:clamp(o.y+fy-g.fy,0,1-o.h)};
+    else{
+      let x0=o.x,y0=o.y,x1=o.x+o.w,y1=o.y+o.h;
+      if(g.h.includes('w'))x0=Math.min(fx,x1-mx);if(g.h.includes('e'))x1=Math.max(fx,x0+mx);
+      if(g.h.includes('n'))y0=Math.min(fy,y1-my);if(g.h.includes('s'))y1=Math.max(fy,y0+my);
+      draft={x:x0,y:y0,w:x1-x0,h:y1-y0};
+    }
+    drawCrop();
+  });
+  const up=e=>{
+    if(!cropDrag)return;
+    const {mx,my}=at(e);
+    // A tap outside the frame, or a tiny drag, keeps the frame as it was.
+    if(cropDrag.h==='new'&&(draft.w<mx||draft.h<my)){draft=cropDrag.o;drawCrop()}
+    cropDrag=null;
+  };
+  wrap.addEventListener('pointerup',up);wrap.addEventListener('pointercancel',up);
+  $('cropBox').addEventListener('keydown',e=>{
+    if(e.key==='Enter'){e.preventDefault();cropEnd(true);return}
+    const k={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!k)return;
+    e.preventDefault();
+    const d={...draft},st=.01;
+    if(e.shiftKey){d.w=clamp(d.w+k[0]*st,.04,1-d.x);d.h=clamp(d.h+k[1]*st,.04,1-d.y)}
+    else{d.x=clamp(d.x+k[0]*st,0,1-d.w);d.y=clamp(d.y+k[1]*st,0,1-d.h)}
+    draft=d;drawCrop();
+  });
+}
 
 /* events */
 for(const k in RANGES){const el=$(k);el.addEventListener('input',()=>{S[k]=+el.value;$(k+'V').textContent=el.value;fillRange(el);remember();if(k==='line'||k==='number')schedule();else queue()})}
@@ -1030,7 +1146,7 @@ $('autoHex').onclick=()=>{if(!S.palette)return;S.palette=null;S.sel=-1;sync();re
 $('save').onclick=openSheet;
 $('sheetX').onclick=closeSheet;
 $('scrim').addEventListener('click',e=>{if(e.target===$('scrim'))closeSheet()});
-addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(chartOpen())closeChart();else if(!$('scrim').hidden)closeSheet()});
+addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(cropping)cropEnd(false);else if(chartOpen())closeChart();else if(!$('scrim').hidden)closeSheet()});
 $('dlPdf').onclick=()=>save(base()+'-paint-by-numbers.pdf',makePdf);
 $('dlOutline').onclick=()=>save(base()+'-outline.png',outlinePng);
 $('dlFilled').onclick=()=>save(base()+'-filled.png',()=>blob(R.fc));
