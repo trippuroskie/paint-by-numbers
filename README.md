@@ -1,0 +1,69 @@
+# Paint by Numbers
+
+This is a standalone rebuild from a workflow description. The original script and example PDF were unavailable. The flags, image processing presets and page layout are new implementations.
+
+![Filled preview](examples/studio.png)
+
+[Numbered outline](examples/outline.png) · [Sample two-page PDF](examples/coast.pdf)
+
+## Start locally
+
+With Python 3.11 or 3.12 installed, open a terminal inside the cloned repository or extracted studio folder. The compiled interface is included.
+
+macOS or Linux
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python server.py
+```
+
+Windows PowerShell
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe server.py
+```
+
+Open http://127.0.0.1:3000 in your browser. Press Ctrl+C in the terminal to stop. On subsequent runs only the server command is needed from the studio folder. The archive includes the compiled UI. Installing dependencies requires internet access. The running app works offline.
+
+## Use the studio
+
+The studio opens with a generated coastal sample. Drop one JPEG or PNG anywhere or use Upload photo. The browser sends the photo to the local Python process on loopback. Uploads are never written to disk by the server. The last four conversions are held in memory until eviction or shutdown. Use one active tab. An expired result requires a new conversion.
+
+- Start with 8 colors, Simple, minimum size 30 and US Letter. The two totals count used paints and connected regions. Color count is a target in automatic mode.
+- Increase minimum size to merge small islands. Detail sets Gaussian blur and scales the area threshold. Simple uses a radius of 2.4 pixels and multiplier 1, Standard 1.7 and 0.5, Fine 0.65 and 0.22. Minimum area is the larger of 12 pixels and 0.7% of the image area times the multiplier times the squared slider fraction. Neighbors with a long shared edge and similar color are preferred.
+- Choose a swatch and pick a color or paste one six-digit hex code. Paste 2 to 24 codes separated by commas or spaces to replace the whole palette in pot order. Click Apply. Unused pots retain their number and show a dashed ring. Select Automatic to release the palette.
+- Drag to pan, use + or − to zoom and Fit to Page to recenter. At 100% each pixel of the conversion grid occupies one CSS pixel. Adjusting either darkness slider opens the outline.
+- Print the downloaded two-page PDF at actual size using matching paper. The app turns the paper to fit the photo and reserves at least ¾ inch on the left. The first page is a vector outline with numbers. The second has the filled image and numbered legend. Printer drivers and physical pigments can change color or scaling.
+
+## Multiphoto books
+
+Run from the studio directory using the virtual environment's Python. Substitute your own paths. On Windows use .\.venv\Scripts\python.exe instead of .venv/bin/python.
+
+```sh
+.venv/bin/python pbn.py first.jpg second.png --paper Tabloid --colors 12 --detail Standard --minimum 40 -o book.pdf
+.venv/bin/python pbn.py public/Manarola.png --detail Standard --minimum 32 --line 39 --number 67 --palette 19343e,717136,ee683e,188ca0,4e79a1,ffb767,9bc4ed,fff1d5 -o coast.pdf
+.venv/bin/python pbn.py --help
+```
+
+Each photo adds two pages. Colors range from 2 to 24. A supplied palette overrides the automatic count. Minimum is 1–100 and darkness is 0–100.
+
+## Implementation and tests
+
+The CLI and server use pbn.convert to generate a Result containing the pot raster, edge paths, interior distance-based labels, swatches and filled image. Both views use the same page layout as pbn.render. Downloads request the exact cached result ID and print settings. The browser debounces conversion by 300 ms, aborts superseded requests, checks versions and disables export while pending. Paper, darkness and navigation never call convert.
+
+The web limit is 32 MiB per upload and 50 megapixels. EXIF orientation is applied, transparency is composited on white and the Original view uses a copy up to 2400 pixels on its long side. Conversion uses 1024 pixels on the long side. The smallest or thinnest regions can have very small labels. Increase minimum size or use Tabloid if needed. Browser and PDF font rasterization can vary slightly.
+
+To rebuild from source use Node.js 22.12+ or Node.js 24 and run `npm ci` then `npm run build`. Restart the server after Python changes. Third-party notices for the compiled interface are in THIRD_PARTY.txt.
+
+To repeat browser verification with the virtual environment active, run these commands from studio.
+
+```sh
+python -m pip install playwright pymupdf
+python -m playwright install chromium
+python verify.py
+```
+
+The test starts its own loopback server on an ephemeral port. Set PHOTO to a detailed JPEG path for an additional simplification test. Set OUTPUT to an existing folder to keep screenshots, test images and PDFs. Otherwise it uses a temporary directory.
