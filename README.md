@@ -51,6 +51,10 @@ The studio opens with a generated coastal sample. Drop one JPEG or PNG anywhere 
 
 Some Amazon pages require an interactive browser or return an error. If no gallery loads, copy the Amazon chart image address into the link field, or paste, drop or upload a screenshot inside the import dialog. Local chart files stay in the browser. The link importer requests only Amazon pages and images, with no access to your Amazon account. Your painting photo is never sent to Amazon.
 
+## Browser-only version
+
+`artifact/index.html` is a single-page version of the converter that runs entirely in the browser, with no Python server. It ports `pbn.convert` to JavaScript in a Web Worker: the same color picking, blur, island merging, outline tracing and number placement. It shows the numbered outline, the filled picture and a drag-to-compare view. You can tap areas to paint them in and save the two-page PDF or PNG images. `artifact/sample.jpg` is the photo it opens with. To try it locally, serve the folder with `python3 -m http.server` from inside `artifact` and open the printed address.
+
 ## Multiphoto books
 
 Run from the studio directory using the virtual environment's Python. Substitute your own paths. On Windows use .\.venv\Scripts\python.exe instead of .venv/bin/python.
