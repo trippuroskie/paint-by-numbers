@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 from PIL import Image
 from reportlab.pdfgen import canvas
 
+from amazon import ListingError, download_image, listing
 from pbn import convert, render
 
 ROOT = Path(__file__).resolve().parent / "dist"
@@ -50,6 +51,17 @@ class Handler(SimpleHTTPRequestHandler):
             if not 0 < size <= 32 * 1024 * 1024:
                 return self.reply(b"Choose an image under 32 MB.", code=413)
             url = urlsplit(self.path)
+            if url.path in ("/api/amazon", "/api/amazon-image"):
+                if size > 4096:
+                    return self.reply(b"Use a shorter Amazon link.", code=400)
+                try:
+                    link = self.rfile.read(size).decode("utf-8")
+                    if url.path == "/api/amazon-image":
+                        return self.reply(*download_image(link))
+                    result = listing(link)
+                except ListingError as exc:
+                    return self.reply(str(exc).encode(), code=400)
+                return self.reply(json.dumps(result).encode(), "application/json")
             with workers:
                 raw = self.rfile.read(size)
                 if url.path == "/api/convert":

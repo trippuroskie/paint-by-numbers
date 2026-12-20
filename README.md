@@ -28,7 +28,7 @@ py -3 -m venv .venv
 .\.venv\Scripts\python.exe server.py
 ```
 
-Open http://127.0.0.1:3000 in your browser. Press Ctrl+C in the terminal to stop. On subsequent runs only the server command is needed from the studio folder. The archive includes the compiled UI. Installing dependencies requires internet access. The running app works offline.
+Open http://127.0.0.1:3000 in your browser. Press Ctrl+C in the terminal to stop. On subsequent runs only the server command is needed from the studio folder. The archive includes the compiled UI. Installing dependencies requires internet access. The running app works offline except for optional Amazon link imports.
 
 ## Use the studio
 
@@ -39,6 +39,17 @@ The studio opens with a generated coastal sample. Drop one JPEG or PNG anywhere 
 - Choose a swatch and pick a color or paste one six-digit hex code. Paste 2 to 24 codes separated by commas or spaces to replace the whole palette in pot order. Click Apply. Unused pots retain their number and show a dashed ring. Select Automatic to release the palette.
 - Drag to pan, use + or − to zoom and Fit to Page to recenter. At 100% each pixel of the conversion grid occupies one CSS pixel. Adjusting either darkness slider opens the outline.
 - Print the downloaded two-page PDF at actual size using matching paper. The app turns the paper to fit the photo and reserves at least ¾ inch on the left. The first page is a vector outline with numbers. The second has the filled image and numbered legend. Printer drivers and physical pigments can change color or scaling.
+
+## Import an Amazon paint set
+
+[Mobile example with a simulated listing](examples/amazon-mobile.png)
+
+1. Under **Palette**, select **Import Amazon paint set**. Paste the product URL for your paint set and select **Load listing**. Full product URLs and common Amazon share links are supported.
+2. Select the image that shows your exact set’s color chart. Choose up to 24 colors and select **Suggest colors**. Suggestions are approximate. White backgrounds are skipped, and labels, caps, lighting and packaging can affect the results.
+3. For numbered paints, use **Clear** and tap the swatches on the image in pot order, including any white paint. Tap a suggested pot to adjust it. You can also correct individual hex codes in the main palette editor after import.
+4. Choose **Use palette** to apply 2–24 paints to the current photo. The filled preview and the PDF use the same custom palette. Unused pots keep their positions in the legend.
+
+Some Amazon pages require an interactive browser or return an error. If no gallery loads, copy the Amazon chart image address into the link field, or paste, drop or upload a screenshot inside the import dialog. Local chart files stay in the browser. The link importer requests only Amazon pages and images, with no access to your Amazon account. Your painting photo is never sent to Amazon.
 
 ## Multiphoto books
 
@@ -65,7 +76,8 @@ To repeat browser verification with the virtual environment active, run these co
 ```sh
 python -m pip install playwright pymupdf
 python -m playwright install chromium
+python -m unittest test_amazon
 python verify.py
 ```
 
-The test starts its own loopback server on an ephemeral port. Set PHOTO to a detailed JPEG path for an additional simplification test. Set OUTPUT to an existing folder to keep screenshots, test images and PDFs. Otherwise it uses a temporary directory.
+The Amazon tests use a simulated listing and known swatches so tests do not require internet access. The browser test starts its own loopback server on an ephemeral port. Set PHOTO to a detailed JPEG path for an additional simplification test. Set OUTPUT to an existing folder to keep screenshots, test images and PDFs. Otherwise it uses a temporary directory.

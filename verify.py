@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 from pathlib import Path
+from unittest.mock import patch
 
 import fitz
 import numpy as np
@@ -15,6 +16,7 @@ from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
 import server
+from test_amazon import IMAGE, LINK, PAGE
 
 
 def verify_pdf(page, dest, paper, line, number):
@@ -184,7 +186,56 @@ def run(page, folder):
     )
     page.locator("main").dispatch_event("drop", {"dataTransfer": transfer})
     wait()
-    custom("#ff0000, #00ff00, #0000ff")
+    # Simulate only the external gallery and image content. Exercise the real
+    # server, browser sampler, conversion and PDF with a known pot sequence.
+    chart = Image.new("RGB", (450, 150), "red")
+    chart.paste("#00ff00", (150, 0, 300, 150))
+    chart.paste("blue", (300, 0, 450, 150))
+    chart.save(folder / "chart.png")
+    png = (folder / "chart.png").read_bytes()
+    page.route(
+        "https://m.media-amazon.com/**",
+        lambda route: route.fulfill(body=png, content_type="image/png"),
+    )
+    n = len(calls)
+    page.get_by_text("Import Amazon paint set").click()
+    page.get_by_label("Amazon product link").fill(LINK)
+    with patch("amazon.read_page", return_value="<html>Unavailable</html>"):
+        page.get_by_text("Load listing").click()
+        expect(page.get_by_role("alert")).to_contain_text("public gallery")
+    page.get_by_label("Paint chart file").set_input_files(folder / "chart.png")
+    expect(page.locator(".samples input")).to_have_count(3)
+    with (
+        patch("amazon.read_page", return_value=PAGE),
+        patch(
+            "server.download_image", return_value=(png, "image/png")
+        ) as download_chart,
+    ):
+        page.get_by_text("Load listing").click()
+        expect(page.get_by_text("Studio Paints & Brushes")).to_be_visible()
+        expect(page.locator(".samples input")).to_have_count(3)
+        page.get_by_label("Listing image 2").click()
+        expect(page.locator(".samples input")).to_have_count(3)
+        download_chart.assert_called_with(IMAGE)
+        expect(page.get_by_label("Edit pot 2")).to_have_value("#00ff00")
+        page.screenshot(path=folder / "amazon.png")
+        page.set_viewport_size({"width": 390, "height": 844})
+        assert page.locator("dialog").evaluate("d=>d.scrollWidth<=d.clientWidth")
+        page.screenshot(path=folder / "amazon-mobile.png")
+        page.get_by_text("Clear", exact=True).click()
+        expect(page.get_by_text("Use palette")).to_be_disabled()
+        canvas = page.locator("canvas")
+        box = canvas.bounding_box()
+        for x in [1 / 6, 1 / 2, 5 / 6]:
+            canvas.click(position={"x": box["width"] * x, "y": box["height"] / 2})
+        expect(page.get_by_label("Edit pot 3")).to_have_value("#0000ff")
+        assert len(calls) == n
+        page.get_by_text("Use palette").click()
+        expect(download).to_be_disabled()
+        page.set_viewport_size({"width": 1440, "height": 960})
+        wait()
+        assert len(calls) == n + 1
+    print("Passed listing, chart fallback, manual swatches and mobile tests.")
     assert count() == 2
     expect(page.locator(".stats b").first).to_have_text("2")
     expect(page.locator(".unused")).to_have_text("2")

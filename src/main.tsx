@@ -1,6 +1,7 @@
 import { useMemo, useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  ShoppingBag,
   Image,
   PaintBucket,
   ScanLine,
@@ -24,6 +25,7 @@ import {
 import "@fontsource-variable/dm-sans/index.css";
 import "@fontsource/fraunces/latin-600.css";
 import "./style.css";
+import { AmazonPalette } from "./AmazonPalette";
 
 type Layout = {
   width: number;
@@ -276,6 +278,7 @@ async function request(url: string, body: BodyInit, signal?: AbortSignal) {
   return response;
 }
 function App() {
+  const [importing, setImporting] = useState(false);
   const [photo, setPhoto] = useState<File>();
   const [settings, setSettings] = useState(defaults);
   const [print, setPrint] = useState(printDefaults);
@@ -640,6 +643,27 @@ function App() {
           palette.some((_, i) => !result?.used.includes(i + 1)) && (
             <small>Dashed rings indicate unused paints.</small>
           )}
+        <button
+          className="import-set"
+          onClick={() => {
+            setEdit(-1);
+            setImporting(true);
+          }}
+        >
+          <ShoppingBag />
+          Import Amazon paint set
+        </button>
+        {importing && (
+          <AmazonPalette
+            initial={settings.count}
+            close={() => setImporting(false)}
+            apply={(colors) => {
+              setImporting(false);
+              custom(colors);
+              setView(1);
+            }}
+          />
+        )}
         <hr />
         <h2>Print appearance</h2>
         <Slider

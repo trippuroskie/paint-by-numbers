@@ -519,3 +519,179 @@ select {
     grid-template-columns: minmax(0, 1fr) 346px;
   }
 }
+.import-set {
+  width: 100%;
+  margin-top: 12px;
+  border: 1px solid #cfdfda;
+  color: var(--green);
+  font-size: 13px;
+  padding: 9px;
+}
+.amazon {
+  width: min(740px, 96vw);
+  max-height: 92dvh;
+  color: inherit;
+  border: none;
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: 0 14px 48px #11292230;
+}
+.amazon::backdrop {
+  background: #142b286b;
+}
+.amazon form {
+  margin-top: 18px;
+}
+.amazon form input,
+.amazon select {
+  border: 1px solid #ced9d6;
+  border-radius: 8px;
+  min-width: 0;
+  padding: 10px;
+  flex: 1;
+}
+.amazon select {
+  appearance: auto;
+  padding: 6px;
+}
+.amazon [role="alert"] {
+  color: #9e4229;
+  overflow-wrap: anywhere;
+}
+.amazon h3 {
+  overflow-wrap: anywhere;
+}
+.gallery {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+}
+.gallery button {
+  position: relative;
+  flex-shrink: 0;
+  border: 2px solid var(--edge);
+  padding: 3px;
+}
+.gallery button[aria-pressed="true"] {
+  border-color: var(--green);
+}
+.gallery img {
+  width: 53px;
+  height: 53px;
+  object-fit: contain;
+}
+.gallery span {
+  position: absolute;
+  bottom: 1px;
+  right: 1px;
+  background: white;
+  font-size: 11px;
+  padding: 1px 4px;
+  border-radius: 5px;
+}
+.chart-area {
+  margin: 18px 0;
+  display: grid;
+  gap: 18px;
+}
+.chart-area.loaded {
+  grid-template-columns: 1.4fr 1fr;
+}
+.chart {
+  background: #f4f7f5;
+  border: 1px dashed #ccd8d2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 180px;
+  gap: 8px;
+  text-align: center;
+  border-radius: 10px;
+  color: #526964;
+}
+.chart canvas {
+  max-width: 100%;
+  max-height: 44dvh;
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+.chart-area section {
+  min-width: 0;
+}
+.suggestions {
+  margin: 14px 0;
+  color: var(--green);
+  font-size: 13px;
+}
+.samples {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+}
+.samples label {
+  display: grid;
+  text-align: center;
+  font-size: 12px;
+}
+.samples input {
+  padding: 0;
+  width: 100%;
+  height: 31px;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+.samples input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.samples input::-webkit-color-swatch {
+  border: 1px solid #0002;
+  border-radius: 6px;
+}
+@media (max-width: 650px) {
+  .amazon {
+    padding: 16px;
+    font-size: 13px;
+  }
+  .amazon .action {
+    flex: none;
+    padding: 0 10px;
+  }
+  .chart-area.loaded {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chart canvas {
+    max-height: 34dvh;
+  }
+  .amazon form input {
+    padding: 10px 5px;
+  }
+}
+.chart {
+  min-width: 0;
+}
+.chart canvas {
+  object-fit: contain;
+  height: auto;
+  width: auto;
+}
+.amazon > .row:last-child {
+  position: sticky;
+  bottom: -24px;
+  padding: 10px 0 16px;
+  margin-bottom: -16px;
+  background: white;
+}
+@media (max-width: 650px) {
+  .amazon > .row:last-child {
+    bottom: -16px;
+  }
+  .amazon .chart-area {
+    margin: 12px 0 0;
+    gap: 12px;
+  }
+  .amazon .chart {
+    min-height: 145px;
+  }
+}
