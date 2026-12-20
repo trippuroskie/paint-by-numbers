@@ -1,5 +1,11 @@
 # Paint by Numbers
 
+[![Open Paint by Numbers](https://img.shields.io/badge/Open-Paint_by_Numbers-d81b4a?style=for-the-badge)](https://claude.ai/artifact/QsexWTBevetwbZ3WnnPN16)
+
+[![Paint by Numbers: a photo shown half as a numbered outline and half filled with its 8 paint colors](browser/thumb.jpg)](https://claude.ai/artifact/QsexWTBevetwbZ3WnnPN16)
+
+Turn a photo into a numbered outline, a filled color preview and a printable two-page PDF. Use it three ways: in the browser with nothing to install, in the local studio, or from the `pbn.py` command line. All three use the same image processing; the browser version runs a JavaScript port of it.
+
 This is a standalone rebuild from a workflow description. The original script and example PDF were unavailable. The flags, image processing presets and page layout are new implementations.
 
 ![Filled preview](examples/studio.png)
@@ -53,7 +59,9 @@ Some Amazon pages require an interactive browser or return an error. If no galle
 
 ## Browser-only version
 
-`artifact/index.html` is a single-page version of the converter that runs entirely in the browser, with no Python server. It ports `pbn.convert` to JavaScript in a Web Worker: the same color picking, blur, island merging, outline tracing and number placement. It shows the numbered outline, the filled picture and a drag-to-compare view. You can tap areas to paint them in and save the two-page PDF or PNG images. Under Paints, Get colors from a screenshot reads a picture of a paint set's color chart. It finds solid swatches in reading order, or picks the main colors, and you can tap swatches to set or re-pick pots in order. Crop the screenshot to frame just the chart when product shots or text get picked up; pieces of one swatch split by a label or shading are joined back together. On phones the preview stays pinned above compact, tabbed settings. `artifact/sample.jpg` is the photo it opens with. To try it locally, serve the folder with `python3 -m http.server` from inside `artifact` and open the printed address.
+`browser/index.html` is a single-page version of the converter that runs entirely in the browser, with no Python server. It ports `pbn.convert` to JavaScript in a Web Worker: the same color picking, blur, island merging, outline tracing and number placement. It shows the numbered outline, the filled picture and a drag-to-compare view. You can tap areas to paint them in and save the two-page PDF or PNG images. Under Paints, Get colors from a screenshot reads a picture of a paint set's color chart. It finds solid swatches in reading order, or picks the main colors, and you can tap swatches to set or re-pick pots in order. Crop the screenshot to frame just the chart when product shots or text get picked up; pieces of one swatch split by a label or shading are joined back together. On phones the preview stays pinned above compact, tabbed settings. `browser/sample.jpg` is the photo it opens with, and `browser/thumb.jpg` and `browser/thumb-dark.jpg` are its cover images (1200×630) for light and dark mode. To try it locally, serve the folder with `python3 -m http.server` from inside `browser` and open the printed address.
+
+The browser version is a multi-file Claude artifact. To update it, publish the contents of `browser/` with Claude's artifact tools, and update the `claude:search` meta tag in `index.html` when features change.
 
 ## Multiphoto books
 
@@ -85,3 +93,11 @@ python verify.py
 ```
 
 The Amazon tests use a simulated listing and known swatches so tests do not require internet access. The browser test starts its own loopback server on an ephemeral port. Set PHOTO to a detailed JPEG path for an additional simplification test. Set OUTPUT to an existing folder to keep screenshots, test images and PDFs. Otherwise it uses a temporary directory.
+
+## Contributing
+
+This is a personal project, so pull requests aren't accepted. You're welcome to fork it.
+
+## License
+
+[MIT](LICENSE)
