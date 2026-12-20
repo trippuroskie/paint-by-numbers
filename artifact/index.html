@@ -46,9 +46,10 @@ main{display:grid;gap:28px;max-width:1240px;margin:0 auto;padding:16px max(16px,
 @media(min-width:900px){main{grid-template-columns:minmax(0,1fr) 360px;align-items:start;padding-top:22px;gap:32px}.stagecol{position:sticky;top:82px}}
 
 .seg{display:flex;padding:2px;gap:2px;border-radius:12px;background:var(--seg)}
-.seg button{flex:1;height:40px;padding:0 6px;border-radius:10px;font-size:15px;font-weight:500;white-space:nowrap;transition:background .2s,box-shadow .2s}
+.seg button{flex:1 1 0;height:40px;padding:0 6px;border-radius:10px;font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .2s,box-shadow .2s}
 .seg button.on{background:var(--segon);font-weight:600;box-shadow:0 3px 8px rgba(0,0,0,.12),0 1px 1px rgba(0,0,0,.04)}
 #view{max-width:520px}
+@media(max-width:360px){.seg button{padding:0 3px;font-size:14px}}
 
 .card{position:relative;margin-top:12px;border-radius:24px;overflow:hidden;background:var(--stage);box-shadow:var(--shadow)}
 .scroller{display:flex;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;min-height:240px}
@@ -207,8 +208,8 @@ body.dragging .chartzone{outline-color:var(--accent)}
   .row>label,.row>.lbl{grid-row:1;grid-column:1}
   .row>input[type=range]{grid-row:1;grid-column:2}
   .row>output{grid-row:1;grid-column:3;min-width:2.2em;text-align:right}
-  .row>.seg{grid-row:1;grid-column:2/4;margin:6px 0}
-  .row>.seg button{padding:0 2px;font-size:14px}
+  .row>.seg{grid-row:2;grid-column:1/-1;margin:2px 0 8px}
+  .row>.lbl{padding-top:8px}
   .row>small{display:none}
   .row.wide{display:block;padding:10px 0}
 }
@@ -616,8 +617,8 @@ function setBusy(n,text){
 }
 
 /* image intake */
-function fitCanvas(img,max){
-  const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height,t=Math.min(1,max/Math.max(w,h));
+function fitCanvas(img,max,up){
+  const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height,t=up?max/Math.max(w,h):Math.min(1,max/Math.max(w,h));
   const tw=Math.max(1,Math.round(w*t)),th=Math.max(1,Math.round(h*t));
   let cur=img,cw=w,ch=h;
   while(cw>tw*2.2){const nw=Math.ceil(cw/2),nh=Math.ceil(ch/2),c=mk(nw,nh),x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,nw,nh);x.imageSmoothingQuality='high';x.drawImage(cur,0,0,nw,nh);cur=c;cw=nw;ch=nh}
@@ -631,7 +632,8 @@ function prepare(img,name,user){
   const ow=img.naturalWidth,oh=img.naturalHeight;
   if(!ow||!oh){toast("That photo couldn't be opened");return false}
   if(ow*oh>50e6){toast('Use a photo under 50 megapixels');return false}
-  const photo=fitCanvas(img,2048),grid=fitCanvas(photo,1024),small=fitCanvas(grid,320);
+  // Like the CLI, convert on a grid scaled to 1024px on the long side, up or down.
+  const photo=fitCanvas(img,2048),grid=fitCanvas(photo,1024,true),small=fitCanvas(grid,320);
   src={name,user,ow,oh,photo,w:grid.width,h:grid.height,px:data(grid),small:data(small),exact:distinct(data(photo),24)};
   if(user){try{userPhoto=grid.toDataURL('image/jpeg',.85)}catch(e){userPhoto=null}}else userPhoto=null;
   S.zoom=1;S.sel=-1;
@@ -844,7 +846,7 @@ function swatches(){
   const lab=new Int32Array(N).fill(-1),st=new Int32Array(N),comps=[];
   for(let s=0;s<N;s++){
     if(isBg[s]||lab[s]>=0)continue;
-    const c={id:comps.length,n:0,r:0,g:0,b:0,x0:w,y0:h,x1:0,y1:0,sx:0,sy:0};comps.push(c);
+    const c={id:comps.length,seed:s,n:0,r:0,g:0,b:0,x0:w,y0:h,x1:0,y1:0,sx:0,sy:0};comps.push(c);
     let top=0;lab[s]=c.id;st[top++]=s;
     while(top){
       const q=st[--top],qx=q%w,qy=(q/w)|0,r=px[q*4],g=px[q*4+1],b=px[q*4+2];
@@ -860,21 +862,57 @@ function swatches(){
   let keep=comps.filter(c=>{const bw=c.x1-c.x0+1,bh=c.y1-c.y0+1;return c.n>=Math.max(25,N*.0012)&&c.n<=N*.2&&c.n/(bw*bh)>=.35&&Math.min(bw,bh)>=5&&Math.max(bw,bh)/Math.min(bw,bh)<=6});
   keep=keep.filter(c=>!keep.some(k=>k!==c&&c.n<.35*k.n&&c.x0>=k.x0-2&&c.x1<=k.x1+2&&c.y0>=k.y0-2&&c.y1<=k.y1+2));
   // Color is the median of the swatch's middle, which skips shaded edges and small highlights.
-  const by=new Map(keep.map(c=>[c.id,Object.assign(c,{cx:c.sx/c.n,cy:c.sy/c.n,rx:(c.x1-c.x0+1)/2,ry:(c.y1-c.y0+1)/2,core:[[],[],[]],all:[[],[],[]],md:Infinity,mx:0,my:0})]));
-  for(let p=0;p<N;p++){
-    const c=by.get(lab[p]);if(!c)continue;
-    const x=p%w,y=(p/w)|0;
-    const bin=((x-c.cx)/c.rx)**2+((y-c.cy)/c.ry)**2<.3?c.core:c.all;for(let k=0;k<3;k++)bin[k].push(px[p*4+k]);
-    const d=(x-c.cx)**2+(y-c.cy)**2;if(d<c.md){c.md=d;c.mx=x;c.my=y}
-  }
   const mid=a=>a.sort((p,q)=>p-q)[a.length>>1];
-  keep.forEach(c=>{const src=c.core[0].length>=8?c.core:c.all.map((a,k)=>a.concat(c.core[k]));c.rgb=src.map(mid)});
+  const measure=list=>{
+    const by=new Map(list.map(c=>[c.id,Object.assign(c,{cx:c.sx/c.n,cy:c.sy/c.n,rx:(c.x1-c.x0+1)/2,ry:(c.y1-c.y0+1)/2,core:[[],[],[]],all:[[],[],[]],md:Infinity,mx:0,my:0})]));
+    for(let p=0;p<N;p++){
+      const c=by.get(lab[p]);if(!c)continue;
+      const x=p%w,y=(p/w)|0;
+      const bin=((x-c.cx)/c.rx)**2+((y-c.cy)/c.ry)**2<.3?c.core:c.all;for(let k=0;k<3;k++)bin[k].push(px[p*4+k]);
+      const d=(x-c.cx)**2+(y-c.cy)**2;if(d<c.md){c.md=d;c.mx=x;c.my=y}
+    }
+    list.forEach(c=>{const src=c.core[0].length>=8?c.core:c.all.map((a,k)=>a.concat(c.core[k]));c.rgb=src.map(mid);c.core=c.all=null});
+  };
+  measure(keep);
+  // A label or shading can cut one paint into pieces. Rejoin two pieces when they sit in the same
+  // shape, meet only through a smooth gradient (or not at all), are close in color and together
+  // are no bigger than a typical swatch. Two separate paints that touch meet at a hard edge.
+  if(keep.length>2){
+    const blob=new Int32Array(N).fill(-1);let nb=0;
+    for(let s=0;s<N;s++){
+      if(isBg[s]||blob[s]>=0)continue;
+      let top=0;blob[s]=nb;st[top++]=s;
+      while(top){const q=st[--top],qx=q%w;for(const n of[qx>0?q-1:-1,qx<w-1?q+1:-1,q>=w?q-w:-1,q<N-w?q+w:-1])if(n>=0&&!isBg[n]&&blob[n]<0){blob[n]=nb;st[top++]=n}}
+      nb++;
+    }
+    const ki=new Map(keep.map((c,i)=>[c.id,i])),edge=new Map(),K=keep.length;
+    for(let p=0;p<N;p++){
+      const a=ki.get(lab[p]);if(a===undefined)continue;
+      for(const q of[p%w<w-1?p+1:-1,p<N-w?p+w:-1]){const b=q<0?undefined:ki.get(lab[q]);if(b===undefined||b===a)continue;const k=Math.min(a,b)*K+Math.max(a,b),e=edge.get(k)||[0,0];e[D(q,px[p*4],px[p*4+1],px[p*4+2])<14?0:1]++;edge.set(k,e)}
+    }
+    const med=a=>a.slice().sort((p,q)=>p-q)[a.length>>1],mw=med(keep.map(c=>c.x1-c.x0+1)),mh=med(keep.map(c=>c.y1-c.y0+1));
+    const root=keep.map((c,i)=>i),find=i=>root[i]===i?i:(root[i]=find(root[i]));
+    for(let i=0;i<K;i++)for(let j=i+1;j<K;j++){
+      const a=keep[find(i)],b=keep[find(j)];if(a===b)continue;
+      const x0=Math.min(a.x0,b.x0),x1=Math.max(a.x1,b.x1),y0=Math.min(a.y0,b.y0),y1=Math.max(a.y1,b.y1);
+      const e=edge.get(i*K+j);
+      if(blob[a.seed]!==blob[b.seed]||e&&e[1]>e[0]||x1-x0+1>mw*1.25||y1-y0+1>mh*1.25)continue;
+      if(Math.hypot(a.rgb[0]-b.rgb[0],a.rgb[1]-b.rgb[1],a.rgb[2]-b.rgb[2])>=45)continue;
+      Object.assign(a,{n:a.n+b.n,sx:a.sx+b.sx,sy:a.sy+b.sy,x0,x1,y0,y1});b.gone=a.id;root[find(j)]=find(i);
+    }
+    if(keep.some(c=>c.gone!=null)){
+      const to=new Map();keep.forEach(c=>{let r=c;while(r.gone!=null)r=comps[r.gone];if(r!==c)to.set(c.id,r.id)});
+      for(let p=0;p<N;p++){const t=to.get(lab[p]);if(t!==undefined)lab[p]=t}
+      keep=keep.filter(c=>c.gone==null);measure(keep.filter(c=>[...to.values()].includes(c.id)));
+    }
+  }
   const out=[];
-  for(const c of keep.sort((a,b)=>b.n-a.n))if(out.length<24&&!out.some(k=>Math.hypot(k.rgb[0]-c.rgb[0],k.rgb[1]-c.rgb[1],k.rgb[2]-c.rgb[2])<10))out.push(c);
+  for(const c of keep.sort((a,b)=>b.n-a.n))if(!out.some(k=>Math.hypot(k.rgb[0]-c.rgb[0],k.rgb[1]-c.rgb[1],k.rgb[2]-c.rgb[2])<10))out.push(c);
   if(!out.length)return out;
   const hs=out.map(c=>c.y1-c.y0+1).sort((a,b)=>a-b),gap=hs[hs.length>>1]*.5,rows=[];
   for(const c of out.sort((a,b)=>a.cy-b.cy)){const row=rows[rows.length-1];if(row&&c.cy-row[0].cy<=gap)row.push(c);else rows.push([c])}
   return rows.flatMap(r=>r.sort((a,b)=>a.cx-b.cx)).map(c=>({hex:toHex(c.rgb),x:(c.mx+.5)/w,y:(c.my+.5)/h}));
+  // Callers keep the first 24 in reading order.
 }
 // Median of a small square around the tap, so text edges and JPEG noise don't skew the color.
 function sample(fx,fy){
@@ -913,7 +951,8 @@ async function loadChart(f){
 }
 function findSwatches(){
   const found=swatches();
-  if(found.length>=2){pots=found;toast(`Found ${found.length} paint swatches`)}
+  if(found.length>24){pots=found.slice(0,24);toast(`Found ${found.length} swatches. Kept the first 24, the most a palette holds.`)}
+  else if(found.length>=2){pots=found;toast(`Found ${found.length} paint swatches`)}
   else{pots=suggest(sugN);toast('No clear swatches, so these are the main colors instead')}
   renderPots();
 }
