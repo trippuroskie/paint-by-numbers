@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Paint by numbers</title>
-<meta name="claude:search" content="A paint-by-numbers maker that turns an uploaded photo into a numbered outline to paint and a filled color preview with a numbered color key. Adjust colors, detail and the smallest area, compare outline and finished picture with a drag slider, tap areas to paint them in, and save a printable two-page PDF or PNG images. Clean iOS-style app with rounded cards, a segmented control and story-style color swatches.">
+<title>Paint by Numbers</title>
+<meta name="claude:search" content="A paint-by-numbers maker that turns an uploaded photo into a numbered outline to paint and a filled color preview with a numbered color key. Adjust colors, detail and the smallest area, compare outline and finished picture with a drag slider, tap areas to paint them in, pull paint colors from a screenshot of a paint set&#39;s color chart, and save a printable two-page PDF or PNG images. Clean iOS-style app with a pinned preview, compact tabbed settings on phones and story-style color swatches.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;
 --bg:light-dark(#ffffff,#000000);
@@ -36,8 +36,8 @@ svg{flex:none}
 
 claude-header{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:max(10px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));background:color-mix(in srgb,var(--bg) 84%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-bottom:.5px solid var(--line);--claude-height:40px;--claude-radius:20px;--claude-font-family:-apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif}
 .brand{display:flex;align-items:center;gap:10px;margin-right:auto}
-.logo{width:36px;height:36px;border-radius:10px;box-shadow:0 2px 8px rgba(236,45,90,.3)}
-h1{font-size:clamp(20px,4.6vw,26px);line-height:1.05;margin:0;font-weight:800;letter-spacing:-.025em;white-space:nowrap}
+.logo{width:34px;height:34px}
+h1{margin:0;font:600 clamp(21px,5.4vw,26px)/1.05 Fraunces,Georgia,"Times New Roman",serif;letter-spacing:-.035em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pill{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 18px;border-radius:22px;background:var(--accent);color:#fff;font-weight:600;font-size:15px;white-space:nowrap;transition:transform .15s}
 .pill:active,.btn:active,.chip:active,.story:active{transform:scale(.96)}
 @media(max-width:480px){#upload{width:44px;padding:0}#upload span{display:none}}
@@ -89,6 +89,9 @@ body.dragging .drop{opacity:1}
 .chip{height:40px;padding:0 16px;border-radius:20px;background:var(--fill2);color:var(--ink);font-size:14px;font-weight:600}
 
 .side{display:grid;gap:12px;align-content:start}
+.summary{display:grid;gap:16px}
+.tabs{display:none}
+.pane{display:grid;gap:12px;align-content:start}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center;padding:4px 0}
 .stats b{display:block;font-size:28px;line-height:1.1;font-weight:700;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
 .stats span{font-size:13px;color:var(--muted)}
@@ -143,21 +146,80 @@ form .btns .btn.primary{background:var(--accent)}
 .opt{display:flex;align-items:center;gap:14px;width:100%;min-height:64px;padding:10px 0;text-align:left;border-bottom:.5px solid var(--line)}
 .opt:last-child{border:0}
 .opt .ic{display:grid;place-items:center;width:40px;height:40px;border-radius:11px;background:var(--accent);color:#fff}
-.opt span:last-child{flex:1}
+.opt>span:nth-child(2){flex:1}
+.opt .chev{color:var(--muted)}
+.sheet.wide{width:min(100%,640px);padding-bottom:0}
+.sfoot{position:sticky;bottom:0;display:grid;gap:8px;margin:14px -16px 0;padding:12px 16px calc(16px + env(safe-area-inset-bottom));background:var(--card);border-top:.5px solid var(--line)}
+.sheet>.btn{margin-top:8px}
+.chartzone{display:grid;place-items:center;margin:4px 0 12px;padding:10px;border-radius:18px;background:var(--fill);transition:outline-color .15s;outline:2px dashed transparent;outline-offset:-2px}
+body.dragging .chartzone{outline-color:var(--accent)}
+.chartEmpty{display:grid;justify-items:center;gap:8px;max-width:360px;padding:28px 8px;text-align:center;color:var(--muted)}
+.chartEmpty b{color:var(--ink);font-size:17px}
+.chartEmpty span{font-size:14px}
+.chartEmpty .pill{margin-top:6px}
+.chartWrap{position:relative;max-width:100%;line-height:0}
+#chartCv{display:block;max-width:100%;max-height:min(44vh,520px);width:auto;height:auto;border-radius:12px;cursor:crosshair;touch-action:manipulation}
+.mark{position:absolute;display:grid;place-items:center;width:24px;height:24px;margin:-12px 0 0 -12px;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 5px rgba(0,0,0,.45);font:700 11px/1 -apple-system,Inter,system-ui,sans-serif;pointer-events:none}
+.potsHead{display:flex;justify-content:space-between;align-items:baseline;margin:0 2px 8px}
+.potsHead span{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
+.pots{display:flex;flex-wrap:wrap;gap:8px;min-height:48px;align-items:center}
+.pot{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;border:3px solid var(--card);box-shadow:0 0 0 1px var(--line);font-size:15px;font-weight:700;transition:transform .15s}
+.pot.on{box-shadow:0 0 0 2px var(--ink)}
+.editbar{display:flex;align-items:center;gap:12px;margin-top:10px;padding:8px 8px 8px 10px;border-radius:14px;background:var(--fill)}
+.editbar .grow{flex:1;font-size:15px;font-weight:500}
+#editColor{width:44px;height:44px;padding:0;border:0;border-radius:10px;background:none;cursor:pointer}
+#editColor::-webkit-color-swatch-wrapper{padding:0}
+#editColor::-webkit-color-swatch{border:0;border-radius:10px}
+#editColor::-moz-color-swatch{border:0;border-radius:10px}
+.toolrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.toolrow .btn{flex:1 1 120px}
+.stepper{display:flex;align-items:center;height:44px;border-radius:12px;background:var(--fill2)}
+.stepper button{width:44px;height:44px;font-size:22px;font-weight:500;line-height:1}
+.stepper output{min-width:30px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
 .opt b{display:block;font-weight:600}
 .opt small{display:block;color:var(--muted);font-size:13px}
 .sheet .btn{width:100%}
 .sheet.busy .opt{opacity:.5;pointer-events:none}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));z-index:60;max-width:calc(100% - 32px);padding:12px 18px;border-radius:14px;background:rgba(28,28,30,.94);color:#fff;font-size:15px;font-weight:500;opacity:0;transform:translate(-50%,16px);transition:opacity .25s,transform .25s;pointer-events:none}
 .toast.on{opacity:1;transform:translate(-50%,0)}
+/* Phones and narrow panes: keep the picture pinned and the controls compact underneath. */
+@media(max-width:899px){
+  main{gap:14px;padding-top:0}
+  .stagecol{position:sticky;top:var(--hh,60px);z-index:10;padding:10px 0}
+  .stagecol::before{content:"";position:absolute;z-index:-1;top:0;bottom:0;left:calc(-1*max(16px,env(safe-area-inset-left,0px)));right:calc(-1*max(16px,env(safe-area-inset-right,0px)));background:var(--bg);border-bottom:.5px solid var(--line)}
+  .card{margin-top:10px;border-radius:20px}
+  .cap{display:none;min-height:0;margin-top:8px;font-size:13px}
+  .stagecol.view-outline .cap{display:flex;flex-wrap:nowrap}
+  .cap .hint{display:none}
+  .cap .grow{flex:1 1 auto}
+  .summary{display:flex;align-items:center;gap:12px}
+  .stats{flex:1;padding:0;text-align:left;gap:6px}
+  .stats b{font-size:20px}
+  .actions .btn{flex:none;padding:0 16px}
+  #copy{width:44px;padding:0}
+  #copy span{display:none}
+  .tabs{display:flex}
+  .pane{display:none}
+  .pane.on{display:grid}
+  .pane h2{display:none}
+  .pane .sub{margin:0}
+  .row{grid-template-columns:9em minmax(0,1fr) auto;gap:0 10px;padding:2px 0;font-size:15px}
+  .row>label,.row>.lbl{grid-row:1;grid-column:1}
+  .row>input[type=range]{grid-row:1;grid-column:2}
+  .row>output{grid-row:1;grid-column:3;min-width:2.2em;text-align:right}
+  .row>.seg{grid-row:1;grid-column:2/4;margin:6px 0}
+  .row>.seg button{padding:0 2px;font-size:14px}
+  .row>small{display:none}
+  .row.wide{display:block;padding:10px 0}
+}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <claude-header>
   <div class="brand">
-    <svg class="logo" viewBox="0 0 36 36" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#ffb23f"/><stop offset=".55" stop-color="#f8466b"/><stop offset="1" stop-color="#e22a78"/></linearGradient></defs><rect width="36" height="36" rx="10" fill="url(#lg)"/><path d="M4 22c6-6 10 2 16-3s8-9 12-7M14 4c-2 6 3 9 1 14s-5 7-4 14" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><text x="7.5" y="14" font-size="7" font-weight="700" fill="#fff" font-family="Inter,system-ui,sans-serif">1</text><text x="23" y="29" font-size="7" font-weight="700" fill="#fff" font-family="Inter,system-ui,sans-serif">2</text><text x="25" y="12" font-size="7" font-weight="700" fill="#fff" font-family="Inter,system-ui,sans-serif">3</text></svg>
-    <h1>Paint by numbers</h1>
+    <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><ellipse cx="20" cy="10" rx="6.4" ry="10" transform="rotate(-20 20 20)" fill="#12695f"/><ellipse cx="20" cy="10" rx="6.4" ry="10" transform="rotate(52 20 20)" fill="#69ac96"/><ellipse cx="20" cy="10" rx="6.4" ry="10" transform="rotate(124 20 20)" fill="#edb351"/><ellipse cx="20" cy="10" rx="6.4" ry="10" transform="rotate(196 20 20)" fill="#ee805e"/><ellipse cx="20" cy="10" rx="6.4" ry="10" transform="rotate(268 20 20)" fill="#234f61"/><circle cx="20" cy="20" r="4.5" fill="#fff"/></svg>
+    <h1>Paint by Numbers</h1>
   </div>
   <button class="pill" id="upload" aria-label="New photo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="9" cy="11" r="1.8"/><path d="m21 16-4.5-4.5L8 20M12 2v5M9.5 4.5h5"/></svg><span>New photo</span></button>
 </claude-header>
@@ -198,49 +260,69 @@ form .btns .btn.primary{background:var(--accent)}
   </section>
 
   <aside class="side">
-    <div class="stats">
-      <div><b id="stColors">–</b><span>colors</span></div>
-      <div><b id="stAreas">–</b><span>areas</span></div>
-      <div><b id="stPainted">0%</b><span>painted</span></div>
-    </div>
-    <div class="actions">
-      <button class="btn primary" id="save" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Save</button>
-      <button class="btn" id="copy">Copy hex codes</button>
+    <div class="summary">
+      <div class="stats">
+        <div><b id="stColors">–</b><span>colors</span></div>
+        <div><b id="stAreas">–</b><span>areas</span></div>
+        <div><b id="stPainted">0%</b><span>painted</span></div>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="save" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Save</button>
+        <button class="btn" id="copy" aria-label="Copy hex codes"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg><span>Copy hex codes</span></button>
+      </div>
     </div>
 
-    <h2>Palette</h2>
-    <p class="sub" id="palHint">Tap a color to spot its areas</p>
-    <div class="stories" id="stories"></div>
+    <div class="seg tabs" id="tabs" role="group" aria-label="Settings">
+      <button data-v="adjust" class="on" aria-pressed="true">Adjust</button>
+      <button data-v="palette" aria-pressed="false">Palette</button>
+      <button data-v="lines" aria-pressed="false">Lines</button>
+      <button data-v="paints" aria-pressed="false">Paints</button>
+    </div>
 
-    <h2>Adjust</h2>
-    <div class="group">
-      <div class="row"><label for="count">Colors</label><output id="countV">8</output><input type="range" id="count" min="2" max="24" value="8"></div>
-      <div class="row"><span class="lbl">Detail</span>
-        <div class="seg" id="detail" role="group" aria-label="Detail">
-          <button data-v="Simple" class="on" aria-pressed="true">Simple</button>
-          <button data-v="Standard" aria-pressed="false">Standard</button>
-          <button data-v="Fine" aria-pressed="false">Fine</button>
+    <section class="pane" data-pane="palette">
+      <h2>Palette</h2>
+      <p class="sub" id="palHint">Tap a color to spot its areas</p>
+      <div class="stories" id="stories"></div>
+    </section>
+
+    <section class="pane" data-pane="adjust">
+      <h2>Adjust</h2>
+      <div class="group">
+        <div class="row"><label for="count">Colors</label><output id="countV">8</output><input type="range" id="count" min="2" max="24" value="8"></div>
+        <div class="row"><span class="lbl">Detail</span>
+          <div class="seg" id="detail" role="group" aria-label="Detail">
+            <button data-v="Simple" class="on" aria-pressed="true">Simple</button>
+            <button data-v="Standard" aria-pressed="false">Standard</button>
+            <button data-v="Fine" aria-pressed="false">Fine</button>
+          </div>
         </div>
+        <div class="row"><label for="minimum">Merge small areas</label><output id="minimumV">30</output><input type="range" id="minimum" min="1" max="100" value="30"><small>Higher numbers mean fewer, larger areas to paint.</small></div>
       </div>
-      <div class="row"><label for="minimum">Merge small areas</label><output id="minimumV">30</output><input type="range" id="minimum" min="1" max="100" value="30"><small>Higher numbers mean fewer, larger areas to paint.</small></div>
-    </div>
+    </section>
 
-    <h2>Outline</h2>
-    <div class="group">
-      <div class="row"><label for="line">Line darkness</label><output id="lineV">32</output><input type="range" id="line" min="0" max="100" value="32"></div>
-      <div class="row"><label for="number">Number darkness</label><output id="numberV">54</output><input type="range" id="number" min="0" max="100" value="54"></div>
-    </div>
-
-    <h2>Your paints</h2>
-    <p class="sub">Match the picture to a paint set you own.</p>
-    <form class="group" id="hexForm">
-      <div class="row">
-        <label for="hex">Hex codes in pot order</label>
-        <input class="field full" id="hex" autocomplete="off" spellcheck="false" placeholder="#19343e, #717136, #ee683e">
-        <span class="btns"><button type="submit" class="btn primary" id="applyHex">Use these paints</button><button type="button" class="btn" id="autoHex">Automatic</button></span>
+    <section class="pane" data-pane="lines">
+      <h2>Outline</h2>
+      <div class="group">
+        <div class="row"><label for="line">Line darkness</label><output id="lineV">32</output><input type="range" id="line" min="0" max="100" value="32"></div>
+        <div class="row"><label for="number">Number darkness</label><output id="numberV">54</output><input type="range" id="number" min="0" max="100" value="54"></div>
       </div>
-    </form>
-    <p class="note" id="hexMsg">Paste 2 to 24 codes separated by commas or spaces.</p>
+    </section>
+
+    <section class="pane" data-pane="paints">
+      <h2>Your paints</h2>
+      <p class="sub">Match the picture to a paint set you own.</p>
+      <div class="group">
+        <button class="opt" id="chartOpen"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 22 1-1h3l9-9M3 21v-3l9-9M15 6l3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3L15 6"/></svg></span><span><b>Get colors from a screenshot</b><small>Upload a picture of your paint set's color chart</small></span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      </div>
+      <form class="group" id="hexForm">
+        <div class="row wide">
+          <label for="hex">Hex codes in pot order</label>
+          <input class="field full" id="hex" autocomplete="off" spellcheck="false" placeholder="#19343e, #717136, #ee683e">
+          <span class="btns"><button type="submit" class="btn primary" id="applyHex">Use these paints</button><button type="button" class="btn" id="autoHex">Automatic</button></span>
+        </div>
+      </form>
+      <p class="note" id="hexMsg">Paste 2 to 24 codes separated by commas or spaces.</p>
+    </section>
   </aside>
 </main>
 
@@ -260,8 +342,51 @@ form .btns .btn.primary{background:var(--accent)}
     <button class="btn" id="sheetX">Cancel</button>
   </div>
 </div>
+<div class="scrim" id="chartScrim" hidden>
+  <div class="sheet wide" id="chartSheet" role="dialog" aria-modal="true" aria-labelledby="chartT">
+    <div class="grab"></div>
+    <h3 id="chartT">Paints from a screenshot</h3>
+    <div class="chartzone" id="chartZone">
+      <div class="chartEmpty" id="chartEmpty">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="2"/><circle cx="15.5" cy="8.5" r="2"/><circle cx="8.5" cy="15.5" r="2"/><circle cx="15.5" cy="15.5" r="2"/></svg>
+        <b>Add a screenshot of your paint set</b>
+        <span>Pick the listing photo that shows every color, such as the color chart on the product page. You can also drop or paste it here.</span>
+        <button class="pill" id="chartPick">Choose screenshot</button>
+      </div>
+      <div class="chartWrap" id="chartWrap" hidden><canvas id="chartCv" width="1" height="1" aria-label="Paint chart. Tap a paint to add it."></canvas><div id="marks"></div></div>
+    </div>
+    <div id="chartTools" hidden>
+      <div class="potsHead"><b>Paint pots</b><span id="potCount">0 of 24</span></div>
+      <div class="pots" id="pots"></div>
+      <div class="editbar" id="editBar" hidden>
+        <input type="color" id="editColor" aria-label="Adjust this pot's color">
+        <span class="grow" id="editT"></span>
+        <button class="chip" id="editDel">Remove</button>
+      </div>
+      <p class="note" id="potHint"></p>
+      <div class="toolrow">
+        <button class="btn" id="detect">Find swatches</button>
+      </div>
+      <div class="toolrow">
+        <div class="stepper" role="group" aria-label="How many main colors to pick"><button id="sugLess" aria-label="Fewer colors">−</button><output id="sugN">12</output><button id="sugMore" aria-label="More colors">+</button></div>
+        <button class="btn" id="suggest">Pick main colors</button>
+      </div>
+      <div class="toolrow">
+        <button class="btn" id="potUndo">Undo</button>
+        <button class="btn" id="potClear">Clear</button>
+        <button class="btn" id="chartNew">New screenshot</button>
+      </div>
+      <p class="note">Find swatches reads solid color patches in rows. Pick main colors works on any picture but can catch labels, caps or shadows. Neither can see white paint on a white background. For numbered pots, tap Clear, then tap each paint in pot order, white included. Screen colors are estimates of real paint.</p>
+    </div>
+    <div class="sfoot">
+      <button class="btn primary" id="chartApply" disabled>Use these paints</button>
+      <button class="btn" id="chartX">Cancel</button>
+    </div>
+  </div>
+</div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <input type="file" id="file" accept="image/*" hidden>
+<input type="file" id="chartFile" accept="image/*" hidden>
 
 <script type="text/plain" id="wsrc">
 // Conversion worker: a port of pbn.convert (colors, blur, island merging, outlines, labels).
@@ -426,9 +551,9 @@ function place(pots,w,h){
 {
 const $=id=>document.getElementById(id);
 const cv=$('cv'),stage=$('stage'),scroller=$('scroller'),card=$('card'),col=$('col'),handle=$('handle');
-const DEF={count:8,detail:'Simple',minimum:30,line:32,number:54,palette:null,view:'compare',paper:'Letter'};
+const DEF={count:8,detail:'Simple',minimum:30,line:32,number:54,palette:null,view:'compare',paper:'Letter',tab:'adjust'};
 const S={...DEF,zoom:1,split:.5,sel:-1};
-const ZOOMS=[1,1.5,2,3,4,6],VIEWS=['compare','outline','filled','photo'],DETAILS=['Simple','Standard','Fine'];
+const ZOOMS=[1,1.5,2,3,4,6],VIEWS=['compare','outline','filled','photo'],DETAILS=['Simple','Standard','Fine'],TABS=['adjust','palette','lines','paints'];
 const RANGES={count:[2,24],minimum:[1,100],line:[0,100],number:[0,100]};
 const KEY='pbn-settings-v1';
 const wurl=URL.createObjectURL(new Blob([$('wsrc').textContent],{type:'text/javascript'}));
@@ -444,7 +569,7 @@ function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clear
 function schedule(){if(!raf)raf=requestAnimationFrame(draw)}
 
 /* settings */
-const pick=()=>({count:S.count,detail:S.detail,minimum:S.minimum,line:S.line,number:S.number,palette:S.palette,view:S.view,paper:S.paper});
+const pick=()=>({count:S.count,detail:S.detail,minimum:S.minimum,line:S.line,number:S.number,palette:S.palette,view:S.view,paper:S.paper,tab:S.tab});
 function remember(){try{localStorage.setItem(KEY,JSON.stringify(pick()))}catch(e){}}
 function applySettings(o){
   if(!o||typeof o!=='object')return;
@@ -452,15 +577,17 @@ function applySettings(o){
   if(DETAILS.includes(o.detail))S.detail=o.detail;
   if(VIEWS.includes(o.view))S.view=o.view;
   if(o.paper==='Letter'||o.paper==='Tabloid')S.paper=o.paper;
+  if(TABS.includes(o.tab))S.tab=o.tab;
   S.palette=Array.isArray(o.palette)&&o.palette.length>=2&&o.palette.length<=24&&o.palette.every(isHex)?o.palette.map(s=>s.toLowerCase()):null;
 }
+function panes(){for(const p of document.querySelectorAll('.pane'))p.classList.toggle('on',p.dataset.pane===S.tab)}
 function fillRange(el){el.style.setProperty('--p',(el.value-el.min)/(el.max-el.min)*100+'%')}
 function mark(el,v){for(const b of el.children){const on=b.dataset.v===v;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}}
 function sync(){
   for(const k in RANGES){const el=$(k);el.value=S[k];$(k+'V').textContent=S[k];fillRange(el)}
   $('count').disabled=!!S.palette;
   $('countV').textContent=S.palette?S.palette.length+' paints':S.count;
-  mark($('detail'),S.detail);mark($('view'),S.view);mark($('paper'),S.paper);
+  mark($('detail'),S.detail);mark($('view'),S.view);mark($('paper'),S.paper);mark($('tabs'),S.tab);panes();
   $('hex').value=S.palette?S.palette.join(', '):'';
   $('hexMsg').textContent=S.palette?`Using your ${S.palette.length} paints. Unused ones keep their number.`:'Paste 2 to 24 codes separated by commas or spaces.';
 }
@@ -472,10 +599,10 @@ function chrome(){
   $('paintBtns').hidden=!out;
   let t;
   if(!R)t=src?'Working on your photo':'Loading the sample photo';
-  else if(out)t=`Tap an area to paint it in. ${R.pcount} of ${R.n.toLocaleString()} painted.`;
+  else if(out){$('capText').innerHTML=`<span class="hint">Tap an area to paint it in. </span>${R.pcount} of ${R.n.toLocaleString()} painted`;t=null}
   else if(R.src.user)t=`${R.src.name} · ${R.src.ow}×${R.src.oh}`;
   else t='Sample photo. Upload your own with New photo, or drop one here.';
-  $('capText').textContent=t;
+  if(t!==null)$('capText').textContent=t;
   if(R){
     $('stColors').textContent=R.used.size;
     $('stAreas').textContent=R.n.toLocaleString();
@@ -554,7 +681,7 @@ function setResult(d){
 
 /* drawing */
 function fit(){
-  const W=scroller.clientWidth||600,mh=innerWidth>=900?Math.max(320,innerHeight-220):Math.max(260,Math.min(innerHeight*.64,W*1.3));
+  const W=scroller.clientWidth||600,mh=innerWidth>=900?Math.max(320,innerHeight-220):Math.max(200,Math.min(innerHeight*.42,W*1.25));
   return Math.min(W/R.w,mh/R.h);
 }
 function drawFilled(ctx){
@@ -672,12 +799,166 @@ async function save(name,make){
 function openSheet(){if(!R)return;$('scrim').hidden=false;$('dlPdf').focus()}
 function closeSheet(){$('scrim').hidden=true}
 
+/* paints from a screenshot of a paint set's color chart */
+const chartCv=$('chartCv');
+let pots=[],potSel=-1,sugN=12,chartReady=false;
+const chartOpen=()=>!$('chartScrim').hidden;
+const toHex=c=>'#'+c.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
+// Frequent, distinct shades, skipping white background, ordered roughly left to right, top to bottom.
+function suggest(limit){
+  const w=chartCv.width,h=chartCv.height,px=chartCv.getContext('2d').getImageData(0,0,w,h).data,bins=new Map(),step=Math.max(1,Math.ceil(Math.max(w,h)/480));
+  for(let y=0;y<h;y+=step)for(let x=0;x<w;x+=step){
+    const i=4*(y*w+x),r=px[i],g=px[i+1],b=px[i+2];
+    if(Math.min(r,g,b)>244)continue;
+    const id=(r>>4)*256+(g>>4)*16+(b>>4);
+    let bin=bins.get(id);if(!bin)bins.set(id,bin={id,r:0,g:0,b:0,n:0,pos:0,sx:0,sy:0});
+    bin.r+=r;bin.g+=g;bin.b+=b;bin.n++;bin.pos+=Math.floor(12*y/h)*w+x;bin.sx+=x;bin.sy+=y;
+  }
+  const pool=[...bins.values()].map(b=>({id:b.id,rgb:[b.r/b.n,b.g/b.n,b.b/b.n],weight:Math.sqrt(b.n),order:b.pos/b.n,cx:b.sx/b.n,cy:b.sy/b.n,distance:255}));
+  const picks=[];
+  while(picks.length<limit&&pool.length){
+    let pick=pool[0];for(const c of pool)if(c.weight*c.distance>pick.weight*pick.distance)pick=c;
+    if(pick.distance<25){pick.weight=0;if(!pool.some(c=>c.distance>=25&&c.weight>0))break;continue}
+    picks.push(pick);
+    for(const c of pool)c.distance=Math.min(c.distance,Math.hypot(c.rgb[0]-pick.rgb[0],c.rgb[1]-pick.rgb[1],c.rgb[2]-pick.rgb[2]));
+  }
+  // Mark each pick at the pixel of its shade nearest that shade's average position.
+  const at=new Map(picks.map(p=>[p.id,{p,d:Infinity,x:0,y:0}]));
+  for(let y=0;y<h;y+=step)for(let x=0;x<w;x+=step){
+    const i=4*(y*w+x),r=px[i],g=px[i+1],b=px[i+2],m=at.get((r>>4)*256+(g>>4)*16+(b>>4));
+    if(!m||Math.min(r,g,b)>244)continue;
+    const d=(x-m.p.cx)**2+(y-m.p.cy)**2;if(d<m.d){m.d=d;m.x=x;m.y=y}
+  }
+  return picks.sort((a,b)=>a.order-b.order).map(p=>{const m=at.get(p.id);return {hex:toHex(p.rgb),x:(m.x+.5)/w,y:(m.y+.5)/h}});
+}
+// Find solid swatches: grow regions of smoothly varying color, drop text, outlines, shadows,
+// highlights and big panels by size and shape, then read them in rows like a chart.
+function swatches(){
+  const sc=Math.min(1,360/Math.max(chartCv.width,chartCv.height)),w=Math.max(1,Math.round(chartCv.width*sc)),h=Math.max(1,Math.round(chartCv.height*sc)),N=w*h;
+  const cx=mk(w,h).getContext('2d');cx.imageSmoothingQuality='high';cx.drawImage(chartCv,0,0,w,h);
+  const px=cx.getImageData(0,0,w,h).data,D=(p,r,g,b)=>Math.hypot(px[p*4]-r,px[p*4+1]-g,px[p*4+2]-b);
+  const edge=[];for(let x=0;x<w;x++)edge.push(x,(h-1)*w+x);for(let y=0;y<h;y++)edge.push(y*w,y*w+w-1);
+  const bg=[0,1,2].map(k=>{const a=edge.map(p=>px[p*4+k]).sort((a,b)=>a-b);return a[a.length>>1]}),light=lum(bg)>200;
+  const isBg=new Uint8Array(N);
+  for(let p=0;p<N;p++)if(D(p,...bg)<22||(light&&Math.min(px[p*4],px[p*4+1],px[p*4+2])>244))isBg[p]=1;
+  const lab=new Int32Array(N).fill(-1),st=new Int32Array(N),comps=[];
+  for(let s=0;s<N;s++){
+    if(isBg[s]||lab[s]>=0)continue;
+    const c={id:comps.length,n:0,r:0,g:0,b:0,x0:w,y0:h,x1:0,y1:0,sx:0,sy:0};comps.push(c);
+    let top=0;lab[s]=c.id;st[top++]=s;
+    while(top){
+      const q=st[--top],qx=q%w,qy=(q/w)|0,r=px[q*4],g=px[q*4+1],b=px[q*4+2];
+      c.n++;c.r+=r;c.g+=g;c.b+=b;c.sx+=qx;c.sy+=qy;
+      if(qx<c.x0)c.x0=qx;if(qx>c.x1)c.x1=qx;if(qy<c.y0)c.y0=qy;if(qy>c.y1)c.y1=qy;
+      const mr=c.r/c.n,mg=c.g/c.n,mb=c.b/c.n;
+      for(const nb of[qx>0?q-1:-1,qx<w-1?q+1:-1,qy>0?q-w:-1,qy<h-1?q+w:-1]){
+        if(nb<0||lab[nb]>=0||isBg[nb])continue;
+        if(D(nb,r,g,b)<14&&D(nb,mr,mg,mb)<34){lab[nb]=c.id;st[top++]=nb}
+      }
+    }
+  }
+  let keep=comps.filter(c=>{const bw=c.x1-c.x0+1,bh=c.y1-c.y0+1;return c.n>=Math.max(25,N*.0012)&&c.n<=N*.2&&c.n/(bw*bh)>=.35&&Math.min(bw,bh)>=5&&Math.max(bw,bh)/Math.min(bw,bh)<=6});
+  keep=keep.filter(c=>!keep.some(k=>k!==c&&c.n<.35*k.n&&c.x0>=k.x0-2&&c.x1<=k.x1+2&&c.y0>=k.y0-2&&c.y1<=k.y1+2));
+  // Color is the median of the swatch's middle, which skips shaded edges and small highlights.
+  const by=new Map(keep.map(c=>[c.id,Object.assign(c,{cx:c.sx/c.n,cy:c.sy/c.n,rx:(c.x1-c.x0+1)/2,ry:(c.y1-c.y0+1)/2,core:[[],[],[]],all:[[],[],[]],md:Infinity,mx:0,my:0})]));
+  for(let p=0;p<N;p++){
+    const c=by.get(lab[p]);if(!c)continue;
+    const x=p%w,y=(p/w)|0;
+    const bin=((x-c.cx)/c.rx)**2+((y-c.cy)/c.ry)**2<.3?c.core:c.all;for(let k=0;k<3;k++)bin[k].push(px[p*4+k]);
+    const d=(x-c.cx)**2+(y-c.cy)**2;if(d<c.md){c.md=d;c.mx=x;c.my=y}
+  }
+  const mid=a=>a.sort((p,q)=>p-q)[a.length>>1];
+  keep.forEach(c=>{const src=c.core[0].length>=8?c.core:c.all.map((a,k)=>a.concat(c.core[k]));c.rgb=src.map(mid)});
+  const out=[];
+  for(const c of keep.sort((a,b)=>b.n-a.n))if(out.length<24&&!out.some(k=>Math.hypot(k.rgb[0]-c.rgb[0],k.rgb[1]-c.rgb[1],k.rgb[2]-c.rgb[2])<10))out.push(c);
+  if(!out.length)return out;
+  const hs=out.map(c=>c.y1-c.y0+1).sort((a,b)=>a-b),gap=hs[hs.length>>1]*.5,rows=[];
+  for(const c of out.sort((a,b)=>a.cy-b.cy)){const row=rows[rows.length-1];if(row&&c.cy-row[0].cy<=gap)row.push(c);else rows.push([c])}
+  return rows.flatMap(r=>r.sort((a,b)=>a.cx-b.cx)).map(c=>({hex:toHex(c.rgb),x:(c.mx+.5)/w,y:(c.my+.5)/h}));
+}
+// Median of a small square around the tap, so text edges and JPEG noise don't skew the color.
+function sample(fx,fy){
+  const w=chartCv.width,h=chartCv.height,cx=clamp(Math.floor(fx*w),0,w-1),cy=clamp(Math.floor(fy*h),0,h-1),r=Math.max(1,Math.round(Math.max(w,h)/400));
+  const x0=Math.max(0,cx-r),y0=Math.max(0,cy-r),x1=Math.min(w-1,cx+r),y1=Math.min(h-1,cy+r);
+  const d=chartCv.getContext('2d').getImageData(x0,y0,x1-x0+1,y1-y0+1).data,ch=[[],[],[]];
+  for(let i=0;i<d.length;i+=4)for(let c=0;c<3;c++)ch[c].push(d[i+c]);
+  return toHex(ch.map(a=>a.sort((p,q)=>p-q)[a.length>>1]));
+}
+function renderPots(){
+  const tc=h=>lum(hexRgb(h))>150?'#111':'#fff';
+  $('pots').innerHTML=pots.length?pots.map((p,i)=>`<button class="pot${i===potSel?' on':''}" data-i="${i}" style="background:${p.hex};color:${tc(p.hex)}" aria-pressed="${i===potSel}" aria-label="Pot ${i+1}, ${p.hex}">${i+1}</button>`).join(''):'<span class="note">No paints yet</span>';
+  $('marks').innerHTML=pots.map((p,i)=>p.x==null?'':`<span class="mark" style="left:${p.x*100}%;top:${p.y*100}%;background:${p.hex};color:${tc(p.hex)}">${i+1}</span>`).join('');
+  $('potCount').textContent=pots.length+' of 24';
+  $('chartTools').hidden=!chartReady&&!pots.length;
+  $('editBar').hidden=potSel<0;
+  if(potSel>=0){$('editColor').value=pots[potSel].hex;$('editT').textContent=`Pot ${potSel+1} · ${pots[potSel].hex}`}
+  $('potHint').textContent=!chartReady?'Add a screenshot to pick colors from it.':potSel>=0?`Tap the chart to re-pick pot ${potSel+1}, or adjust it with the swatch.`:pots.length>=24?'You have the 24-pot limit. Tap a pot to change it.':'Tap a paint on the chart to add it as the next pot. Tap a pot to change it.';
+  $('suggest').disabled=$('detect').disabled=!chartReady;$('potUndo').disabled=$('potClear').disabled=!pots.length;
+  $('sugN').textContent=sugN;$('sugLess').disabled=sugN<=2;$('sugMore').disabled=sugN>=24;
+  $('chartApply').disabled=pots.length<2;
+  $('chartApply').textContent=pots.length<2?'Pick at least 2 paints':`Use these ${pots.length} paints`;
+}
+async function loadChart(f){
+  if(!f||!/^image\//.test(f.type)){toast('Choose a PNG, JPEG or WebP screenshot');return}
+  if(f.size>25*1024*1024){toast('Use a screenshot under 25 MB');return}
+  const url=URL.createObjectURL(f);
+  try{
+    const img=await loadImg(url),c=fitCanvas(img,1600);
+    chartCv.width=c.width;chartCv.height=c.height;
+    const x=chartCv.getContext('2d',{willReadFrequently:true});x.drawImage(c,0,0);
+    chartReady=true;$('chartEmpty').hidden=true;$('chartWrap').hidden=false;
+    potSel=-1;findSwatches();
+  }catch(e){toast("That screenshot couldn't be opened")}
+  finally{URL.revokeObjectURL(url)}
+}
+function findSwatches(){
+  const found=swatches();
+  if(found.length>=2){pots=found;toast(`Found ${found.length} paint swatches`)}
+  else{pots=suggest(sugN);toast('No clear swatches, so these are the main colors instead')}
+  renderPots();
+}
+function openChart(){
+  if(!pots.length&&S.palette)pots=S.palette.map(hex=>({hex}));
+  potSel=-1;renderPots();
+  $('chartScrim').hidden=false;
+  (chartReady?$('detect'):$('chartPick')).focus();
+}
+function closeChart(){$('chartScrim').hidden=true;$('chartOpen').focus()}
+$('chartOpen').onclick=openChart;
+$('chartPick').onclick=$('chartNew').onclick=()=>$('chartFile').click();
+$('chartFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)loadChart(f)};
+chartCv.addEventListener('click',e=>{
+  if(!chartReady)return;
+  const r=chartCv.getBoundingClientRect(),fx=clamp((e.clientX-r.left)/r.width),fy=clamp((e.clientY-r.top)/r.height),p={hex:sample(fx,fy),x:fx,y:fy};
+  if(potSel>=0){pots[potSel]=p;potSel=-1}
+  else if(pots.length>=24){toast('24 pots is the most a palette can hold');return}
+  else pots.push(p);
+  renderPots();
+});
+$('pots').addEventListener('click',e=>{const b=e.target.closest('.pot');if(!b)return;const i=+b.dataset.i;potSel=potSel===i?-1:i;renderPots()});
+$('editColor').addEventListener('input',e=>{if(potSel<0||!isHex(e.target.value))return;pots[potSel]={...pots[potSel],hex:e.target.value.toLowerCase()};renderPots()});
+$('editDel').onclick=()=>{if(potSel<0)return;pots.splice(potSel,1);potSel=-1;renderPots()};
+$('potUndo').onclick=()=>{pots.pop();potSel=-1;renderPots()};
+$('potClear').onclick=()=>{pots=[];potSel=-1;renderPots()};
+$('sugLess').onclick=()=>{sugN=Math.max(2,sugN-1);renderPots()};
+$('sugMore').onclick=()=>{sugN=Math.min(24,sugN+1);renderPots()};
+$('detect').onclick=()=>{if(!chartReady)return;potSel=-1;findSwatches()};
+$('suggest').onclick=()=>{if(!chartReady)return;potSel=-1;pots=suggest(sugN);renderPots();if(pots.length<sugN)toast(`Found ${pots.length} distinct colors`)};
+$('chartApply').onclick=()=>{
+  if(pots.length<2)return;
+  S.palette=pots.map(p=>p.hex);S.sel=-1;sync();remember();convert();closeChart();
+  toast(`Using your ${S.palette.length} paints`);
+};
+$('chartX').onclick=closeChart;
+$('chartScrim').addEventListener('click',e=>{if(e.target===$('chartScrim'))closeChart()});
+
 /* events */
 for(const k in RANGES){const el=$(k);el.addEventListener('input',()=>{S[k]=+el.value;$(k+'V').textContent=el.value;fillRange(el);remember();if(k==='line'||k==='number')schedule();else queue()})}
 function seg(id,key,after){$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b||S[key]===b.dataset.v)return;S[key]=b.dataset.v;mark($(id),S[key]);remember();after()})}
 seg('view','view',()=>{chrome();schedule()});
 seg('detail','detail',convert);
 seg('paper','paper',()=>{});
+seg('tabs','tab',panes);
 $('upload').onclick=$('upload2').onclick=()=>$('file').click();
 $('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)loadFile(f)};
 $('zin').onclick=()=>setZoom(ZOOMS.find(z=>z>S.zoom+.01)??6);
@@ -710,16 +991,17 @@ $('autoHex').onclick=()=>{if(!S.palette)return;S.palette=null;S.sel=-1;sync();re
 $('save').onclick=openSheet;
 $('sheetX').onclick=closeSheet;
 $('scrim').addEventListener('click',e=>{if(e.target===$('scrim'))closeSheet()});
-addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('scrim').hidden)closeSheet()});
+addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(chartOpen())closeChart();else if(!$('scrim').hidden)closeSheet()});
 $('dlPdf').onclick=()=>save(base()+'-paint-by-numbers.pdf',makePdf);
 $('dlOutline').onclick=()=>save(base()+'-outline.png',outlinePng);
 $('dlFilled').onclick=()=>save(base()+'-filled.png',()=>blob(R.fc));
 addEventListener('dragenter',e=>{if([...(e.dataTransfer?.types||[])].includes('Files')){dragN++;document.body.classList.add('dragging')}});
 addEventListener('dragleave',()=>{if(--dragN<=0){dragN=0;document.body.classList.remove('dragging')}});
 addEventListener('dragover',e=>e.preventDefault());
-addEventListener('drop',e=>{e.preventDefault();dragN=0;document.body.classList.remove('dragging');const f=[...(e.dataTransfer?.files||[])].find(f=>f.type.startsWith('image/'));if(f)loadFile(f)});
-addEventListener('paste',e=>{const f=[...(e.clipboardData?.files||[])].find(f=>f.type.startsWith('image/'));if(f){e.preventDefault();loadFile(f)}});
+addEventListener('drop',e=>{e.preventDefault();dragN=0;document.body.classList.remove('dragging');const f=[...(e.dataTransfer?.files||[])].find(f=>f.type.startsWith('image/'));if(f)(chartOpen()?loadChart:loadFile)(f)});
+addEventListener('paste',e=>{const f=[...(e.clipboardData?.files||[])].find(f=>f.type.startsWith('image/'));if(f){e.preventDefault();(chartOpen()?loadChart:loadFile)(f)}});
 const sizer=new ResizeObserver(schedule);sizer.observe($('view'));
+const hdr=document.querySelector('claude-header'),hdrSizer=new ResizeObserver(()=>document.documentElement.style.setProperty('--hh',hdr.offsetHeight+'px'));hdrSizer.observe(hdr);
 addEventListener('resize',schedule);
 
 window.claude?.use?.('downloads')?.then(d=>{downloads=d||null;$('save').hidden=!downloads}).catch(()=>{});
