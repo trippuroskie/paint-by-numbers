@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Paint by Numbers</title>
-<meta name="claude:search" content="A paint-by-numbers maker that turns an uploaded photo into a numbered outline to paint and a filled color preview with a numbered color key. Adjust colors, detail and the smallest area, compare outline and finished picture with a drag slider, tap areas to paint them in, pull paint colors from a screenshot of a paint set&#39;s color chart that you can crop to just the swatches, and save a printable two-page PDF or PNG images. Clean iOS-style app with a pinned preview, compact tabbed settings on phones and story-style color swatches.">
+<meta name="claude:search" content="A paint-by-numbers maker. Upload a photo to get a numbered outline to paint and a filled color preview with a numbered key; adjust colors, detail and smallest area, read paint colors from a screenshot of a color chart, and save a PDF or PNG. A Gift book mode turns many photos into a personalized spiral-bound painting book with a cover, message, color reference sheets, one shared paint list and print shop instructions, exported as print-ready PDFs. Clean iOS-style app with a pinned preview, tabbed settings and a bottom bar on phones.">
 <link rel="artifact-thumbnail" href="thumb.jpg">
 <link rel="artifact-thumbnail" href="thumb-dark.jpg" media="(prefers-color-scheme: dark)">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -208,6 +208,8 @@ body.dragging .chartzone{outline-color:var(--accent)}
 .sheet.busy .opt{opacity:.5;pointer-events:none}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));z-index:60;max-width:calc(100% - 32px);padding:12px 18px;border-radius:14px;background:rgba(28,28,30,.94);color:#fff;font-size:15px;font-weight:500;opacity:0;transform:translate(-50%,16px);transition:opacity .25s,transform .25s;pointer-events:none}
 .toast.on{opacity:1;transform:translate(-50%,0)}
+.toast.act{pointer-events:auto;display:flex;align-items:center;gap:14px}
+.toast button{height:32px;margin:-6px -6px -6px 0;padding:0 12px;border-radius:9px;background:rgba(255,255,255,.18);font-weight:600}
 /* Phones and narrow panes: keep the picture pinned and the controls compact underneath. */
 @media(max-width:899px){
   main{gap:14px;padding-top:0}
@@ -240,6 +242,7 @@ body.dragging .chartzone{outline-color:var(--accent)}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<link rel="stylesheet" href="book.css">
 </head>
 <body>
 <claude-header>
@@ -247,10 +250,14 @@ body.dragging .chartzone{outline-color:var(--accent)}
     <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><ellipse cx="20" cy="10" rx="6.4" ry="10" transform="rotate(-20 20 20)" fill="#12695f"/><ellipse cx="20" cy="10" rx="6.4" ry="10" transform="rotate(52 20 20)" fill="#69ac96"/><ellipse cx="20" cy="10" rx="6.4" ry="10" transform="rotate(124 20 20)" fill="#edb351"/><ellipse cx="20" cy="10" rx="6.4" ry="10" transform="rotate(196 20 20)" fill="#ee805e"/><ellipse cx="20" cy="10" rx="6.4" ry="10" transform="rotate(268 20 20)" fill="#234f61"/><circle cx="20" cy="20" r="4.5" fill="#fff"/></svg>
     <h1>Paint by Numbers</h1>
   </div>
+  <div class="seg modes top" role="group" aria-label="What to make">
+    <button data-v="photo" class="on" aria-pressed="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>Single photo</button>
+    <button data-v="book" aria-pressed="false"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="15" rx="2"/><path d="M7 8V3M12 8V3M17 8V3M8 14h8"/></svg>Gift book</button>
+  </div>
   <button class="pill" id="upload" title="Upload a photo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"/><path d="m7 9 5-5 5 5"/><path d="M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg>Upload</button>
 </claude-header>
 
-<main>
+<main id="photoMain">
   <section class="stagecol view-compare" id="col">
     <div class="seg" id="view" role="group" aria-label="View">
       <button data-v="compare" class="on" aria-pressed="true">Compare</button>
@@ -352,6 +359,148 @@ body.dragging .chartzone{outline-color:var(--accent)}
   </aside>
 </main>
 
+<main id="bookMain" class="book" hidden>
+  <section class="bkEmpty" id="bkEmpty">
+    <img src="book.jpg" alt="A spiral-bound paint-by-numbers book with a photo cover" width="1000" height="790">
+    <div>
+      <h2>Turn your photos into a book to paint</h2>
+      <p>Each photo becomes a full-page painting with its own color reference. Add a cover and a message, then print it on cardstock and have it spiral bound at a print shop.</p>
+      <div class="bkStart"><button class="pill" id="bkAdd0">Add photos</button><button class="btn" id="bkUse0">Use the open photo</button></div>
+      <p class="note">Photos stay on this device. Your book is saved in this browser as you work.</p>
+    </div>
+  </section>
+
+  <section class="stagecol" id="bkCol" hidden>
+    <div class="seg" id="bkView" role="group" aria-label="View" hidden>
+      <button data-v="outline">Outline</button><button data-v="filled">Filled</button><button data-v="photo">Photo</button>
+    </div>
+    <div class="card" id="bkCard">
+      <div class="scroller" id="bkScroll"><div class="stage" id="bkStage"><canvas id="bkCv" role="img" aria-label="Book page preview"></canvas></div></div>
+      <div class="zoom" role="group" aria-label="Zoom"><button id="bkZout" aria-label="Zoom out"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button id="bkZin" aria-label="Zoom in"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button></div>
+      <div class="busy" role="status"><span class="spin"></span><span id="bkBusy">Preparing paintings</span></div>
+      <div class="drop">Drop photos to add them</div>
+    </div>
+    <div class="bkNav" id="bkNav">
+      <button class="chip rnd" id="bkPrev" aria-label="Previous page"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+      <button class="bkWhere" id="bkWhere" aria-haspopup="dialog"><b id="bkPage"></b><span id="bkName"></span></button>
+      <button class="chip rnd" id="bkNext" aria-label="Next page"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+    </div>
+    <div class="strip" id="bkStrip" aria-label="All pages"></div>
+  </section>
+
+  <aside class="side" id="bkSide" hidden>
+    <div id="bkHome" class="bkPanel">
+      <div class="summary">
+        <div class="stats"><div><b id="bkN">0</b><span>paintings</span></div><div><b id="bkP">0</b><span>pages</span></div><div><b id="bkC">0</b><span>paints</span></div></div>
+        <div class="actions"><button class="btn primary" id="bkExport"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Export</button></div>
+      </div>
+      <div class="seg" id="bkTabs" role="group" aria-label="Book settings">
+        <button data-v="paintings">Paintings</button><button data-v="cover">Cover</button><button data-v="paints">Paints</button><button data-v="print">Print</button>
+      </div>
+
+      <section data-bk="paintings" class="bkPane">
+        <ol class="plist" id="bkList"></ol>
+        <button class="btn" id="bkAdd"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>Add photos</button>
+        <p class="note">Tap a painting to edit it. Drag the handle to change the order, or focus it and use the arrow keys.</p>
+        <button class="chip quiet" id="bkReset">Start a new book</button>
+      </section>
+
+      <section data-bk="cover" class="bkPane" hidden>
+        <div class="group">
+          <div class="row wide"><label for="cvTitle">Title</label><input class="field" id="cvTitle" maxlength="80" autocomplete="off" placeholder="Our summer by the sea"></div>
+          <div class="row wide"><label for="cvSub">Subtitle</label><input class="field" id="cvSub" maxlength="120" autocomplete="off" placeholder="A paint-by-numbers book for Grandma"></div>
+          <div class="row wide"><span class="lbl">Photo</span><div class="picks" id="cvPicks" role="group" aria-label="Cover photo"></div></div>
+          <div class="row wide"><span class="lbl">Picture style</span><div class="seg" id="cvStyle" role="group" aria-label="Cover picture style"><button data-v="half">Half &amp; half</button><button data-v="painted">Painted</button><button data-v="photo">Photo</button></div></div>
+          <div class="row wide"><span class="lbl">Background</span><div class="cvDots" id="cvBg" role="group" aria-label="Cover background"></div></div>
+        </div>
+        <h2>Personal message</h2>
+        <div class="group">
+          <div class="row wide"><label for="msTo">Greeting</label><input class="field" id="msTo" maxlength="80" autocomplete="off" placeholder="Dear Grandma,"></div>
+          <div class="row wide"><label for="msText">Message</label><textarea class="field" id="msText" rows="4" maxlength="1200" placeholder="These are our favorite days together. Now you can paint them."></textarea></div>
+          <div class="row wide"><label for="msFrom">Signed</label><input class="field" id="msFrom" maxlength="120" autocomplete="off" placeholder="Love, Sam and Alex"></div>
+        </div>
+        <p class="note">Leave the message empty to skip that page.</p>
+      </section>
+
+      <section data-bk="paints" class="bkPane" hidden>
+        <div class="seg" id="ptMode" role="group" aria-label="Paint sets"><button data-v="shared">One shared set</button><button data-v="own">A set per painting</button></div>
+        <p class="sub" id="ptNote"></p>
+        <div class="group" id="ptAuto"><div class="row"><label for="ptCount">Paints</label><output id="ptCountV"></output><input type="range" id="ptCount" min="6" max="24"></div></div>
+        <div class="ptGrid" id="ptGrid"></div>
+        <div id="ptMine" class="bkPane">
+          <div class="group"><button class="opt" id="ptChart"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 22 1-1h3l9-9M3 21v-3l9-9M15 6l3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3L15 6"/></svg></span><span><b>Match a paint set you own</b><small>Read the colors from a screenshot of its color chart</small></span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div>
+          <form class="group" id="ptForm"><div class="row wide"><label for="ptHex">Hex codes in pot order</label><input class="field" id="ptHex" autocomplete="off" spellcheck="false" placeholder="#19343e, #717136, #ee683e"><span class="btns"><button type="submit" class="btn primary">Use these paints</button><button type="button" class="btn" id="ptAutoBtn">Automatic</button></span></div></form>
+          <p class="note" id="ptMsg"></p>
+        </div>
+      </section>
+
+      <section data-bk="print" class="bkPane" hidden>
+        <h2>Pages to include</h2>
+        <div class="group">
+          <label class="row sw"><span>Cover</span><input type="checkbox" class="switch" id="inCover"></label>
+          <label class="row sw"><span>Personal message</span><input type="checkbox" class="switch" id="inMessage"></label>
+          <label class="row sw"><span>How to paint</span><input type="checkbox" class="switch" id="inGuide"></label>
+          <label class="row sw"><span>Paint list and supplies</span><input type="checkbox" class="switch" id="inPaints"></label>
+          <label class="row sw"><span>Color reference sheets</span><input type="checkbox" class="switch" id="inRefs"></label>
+          <div class="row wide" id="refRow"><span class="lbl">Reference sheets go</span><div class="seg" id="refPlace" role="group" aria-label="Where reference sheets go"><button data-v="each">Before each one</button><button data-v="front">All up front</button></div></div>
+        </div>
+        <h2>Lines and numbers</h2>
+        <div class="group">
+          <div class="row"><label for="bkLine">Line darkness</label><output id="bkLineV"></output><input type="range" id="bkLine" min="15" max="70"></div>
+          <div class="row"><label for="bkNum">Number darkness</label><output id="bkNumV"></output><input type="range" id="bkNum" min="25" max="80"></div>
+        </div>
+        <h2>For the print shop</h2>
+        <div class="group">
+          <div class="row sw"><span>Copies</span><div class="stepper" role="group" aria-label="Copies"><button id="cpLess" aria-label="Fewer copies">−</button><output id="cpN">1</output><button id="cpMore" aria-label="More copies">+</button></div></div>
+          <div class="row wide"><span class="lbl">Spiral color</span><div class="seg" id="coil" role="group" aria-label="Spiral color"><button data-v="Black">Black</button><button data-v="White">White</button><button data-v="Clear">Clear</button></div></div>
+          <label class="row sw"><span>Clear plastic front sheet</span><input type="checkbox" class="switch" id="inFront"></label>
+          <label class="row sw"><span>Stiff back cover</span><input type="checkbox" class="switch" id="inBack"></label>
+        </div>
+        <div class="group"><label class="row sw"><span>Show margins in the preview</span><input type="checkbox" class="switch" id="guides"></label></div>
+        <p class="note" id="prNote"></p>
+      </section>
+    </div>
+
+    <div id="bkEdit" class="bkPanel" hidden>
+      <div class="edHead"><button class="chip" id="edBack"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>Done</button><b id="edT"></b><button class="chip" id="edDel">Remove</button></div>
+      <div class="seg" id="edTabs" role="group" aria-label="Painting settings"><button data-v="adjust">Adjust</button><button data-v="frame">Frame</button><button data-v="memory">Memory</button></div>
+      <section data-ed="adjust" class="bkPane">
+        <div class="group">
+          <div class="row"><label for="edColors">Colors</label><output id="edColorsV"></output><input type="range" id="edColors" min="3" max="24"></div>
+          <div class="row"><span class="lbl">Detail</span><div class="seg" id="edDetail" role="group" aria-label="Detail"><button data-v="Simple">Simple</button><button data-v="Standard">Standard</button><button data-v="Fine">Fine</button></div></div>
+          <div class="row"><label for="edMin">Smallest area</label><output id="edMinV"></output><input type="range" id="edMin" min="10" max="45"></div>
+          <label class="row sw"><span>Use its own paint set</span><input type="checkbox" class="switch" id="edOwn"></label>
+        </div>
+        <p class="note" id="edStat"></p>
+        <button class="btn" id="edAll">Use these settings for every painting</button>
+      </section>
+      <section data-ed="frame" class="bkPane" hidden>
+        <div class="group">
+          <div class="row wide"><div class="seg" id="edFit" role="group" aria-label="Framing"><button data-v="fill">Fill the page</button><button data-v="whole">Whole photo</button></div></div>
+          <div class="row" id="edZoomRow"><label for="edZoom">Zoom</label><output id="edZoomV"></output><input type="range" id="edZoom" min="100" max="300"></div>
+          <label class="row sw" id="edTurnRow"><span>Turn sideways on the page</span><input type="checkbox" class="switch" id="edTurn"></label>
+          <div class="row" id="edSpotRow"><label for="edSpot">Spot size</label><output id="edSpotV"></output><input type="range" id="edSpot" min="4" max="40"></div>
+        </div>
+        <p class="note" id="edTip"></p>
+        <button class="btn" id="edNoSpots">Clear detail spots</button>
+      </section>
+      <section data-ed="memory" class="bkPane" hidden>
+        <div class="group">
+          <div class="row wide"><label for="meTitle">Title</label><input class="field" id="meTitle" maxlength="80" autocomplete="off" placeholder="First day at the beach"></div>
+          <div class="row two"><div><label for="meDate">Date</label><input class="field" id="meDate" maxlength="40" autocomplete="off" placeholder="July 2024"></div><div><label for="mePlace">Place</label><input class="field" id="mePlace" maxlength="60" autocomplete="off" placeholder="Cape May"></div></div>
+          <div class="row wide"><label for="meNote">Memory</label><textarea class="field" id="meNote" rows="3" maxlength="420" placeholder="You taught us to jump the waves."></textarea></div>
+        </div>
+        <p class="note">All optional. These print on this painting's color reference sheet, so the painting page stays clear.</p>
+      </section>
+    </div>
+  </aside>
+</main>
+
+<div class="modes bottom" role="group" aria-label="What to make">
+    <button data-v="photo" class="on" aria-pressed="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>Single photo</button>
+    <button data-v="book" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="15" rx="2"/><path d="M7 8V3M12 8V3M17 8V3M8 14h8"/></svg>Gift book</button>
+</div>
+
 <div class="scrim" id="scrim" hidden>
   <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
     <div class="grab"></div>
@@ -365,6 +514,7 @@ body.dragging .chartzone{outline-color:var(--accent)}
       <button class="opt" id="dlOutline"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 14c5-4 8 2 12-2s4-4 6-3M11 3c-1 5 2 7 0 11s-2 5-1 7"/></svg></span><span><b>Outline image</b><small>PNG with lines and numbers</small></span></button>
       <button class="opt" id="dlFilled"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg></span><span><b>Filled picture</b><small>PNG of the finished painting</small></span></button>
     </div>
+    <div class="group"><button class="opt" id="toBook"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="15" rx="2"/><path d="M7 8V3M12 8V3M17 8V3M8 14h8"/></svg></span><span><b>Add to a gift book</b><small>Combine photos into a spiral-bound book to paint</small></span></button></div>
     <button class="btn" id="sheetX">Cancel</button>
   </div>
 </div>
@@ -417,9 +567,30 @@ body.dragging .chartzone{outline-color:var(--accent)}
     </div>
   </div>
 </div>
+<div class="scrim" id="exScrim" hidden>
+  <div class="sheet wide" id="exSheet" role="dialog" aria-modal="true" aria-labelledby="exT">
+    <div class="grab"></div>
+    <h3 id="exT">Export your book</h3>
+    <p class="exNote" id="exNote" role="status"></p>
+    <div class="group" id="exMain"></div>
+    <h4>Just one part</h4>
+    <div class="group" id="exParts"></div>
+    <p class="note">US Letter, landscape, bound along the top 11-inch edge. Color areas are drawn as sharp vector shapes. Painting pages use gray ink only, so a shop can print them at black and white prices. Screen colors are estimates of real paint.</p>
+    <div class="sfoot"><button class="btn" id="exX">Close</button></div>
+  </div>
+</div>
+<div class="scrim" id="pgScrim" hidden>
+  <div class="sheet wide" id="pgSheet" role="dialog" aria-modal="true" aria-labelledby="pgT">
+    <div class="grab"></div>
+    <h3 id="pgT">All pages</h3>
+    <div class="pgGrid" id="pgGrid"></div>
+    <div class="sfoot"><button class="btn" id="pgX">Close</button></div>
+  </div>
+</div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <input type="file" id="file" accept="image/*" hidden>
 <input type="file" id="chartFile" accept="image/*" hidden>
+<input type="file" id="coverFile" accept="image/*" hidden>
 
 <script type="text/plain" id="wsrc">
 // Conversion worker: a port of pbn.convert (colors, blur, island merging, outlines, labels).
@@ -514,7 +685,8 @@ function components(pots,w,h){
 }
 
 // Merge regions under the minimum area into the neighbor with the longest, most similar shared edge.
-function merge(pots,w,h,minimum,colors){
+// The gift book passes spare(region, size, color distance) to keep some of them.
+function merge(pots,w,h,minimum,colors,spare){
   const {ids,values,n}=components(pots,w,h),N=w*h,M=n+1;
   const areas=new Float64Array(M),parent=new Int32Array(M),nb=new Array(M);
   for(let i=0;i<M;i++){parent[i]=i;nb[i]=new Map()}
@@ -534,6 +706,7 @@ function merge(pots,w,h,minimum,colors){
     if(size!==areas[u]||!nb[u].size)continue;
     let v=-1,best=-1;
     for(const [k,len] of nb[u]){const s=len/(60+D[values[u]*K+values[k]]);if(s>best){best=s;v=k}}
+    if(spare&&spare(u,size,D[values[u]*K+values[v]]))continue;
     const bridges=[];for(const k of nb[u].keys())if(k!==v&&values[k]===values[v])bridges.push(k);
     join(u,v);for(const k of bridges)join(k,v);
     if(areas[v]<minimum)push([areas[v],v]);
@@ -584,7 +757,7 @@ function place(pots,w,h){
 {
 const $=id=>document.getElementById(id);
 const cv=$('cv'),stage=$('stage'),scroller=$('scroller'),card=$('card'),col=$('col'),handle=$('handle');
-const DEF={count:8,detail:'Simple',minimum:30,line:32,number:54,palette:null,view:'compare',paper:'Letter',tab:'adjust'};
+const DEF={count:8,detail:'Simple',minimum:30,line:32,number:54,palette:null,view:'compare',paper:'Letter',tab:'adjust',mode:'photo'};
 const S={...DEF,zoom:1,split:.5,sel:-1};
 const ZOOMS=[1,1.5,2,3,4,6],VIEWS=['compare','outline','filled','photo'],DETAILS=['Simple','Standard','Fine'],TABS=['adjust','palette','lines','paints'];
 const RANGES={count:[2,24],minimum:[1,100],line:[0,100],number:[0,100]};
@@ -598,11 +771,15 @@ const lum=([r,g,b])=>.299*r+.587*g+.114*b;
 const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
 const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
 const isHex=s=>/^#[0-9a-f]{6}$/i.test(s);
-function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2600)}
+function toast(m,label,act){
+  const t=$('toast');t.textContent=m;
+  if(act){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{t.classList.remove('on','act');act()};t.append(b)}
+  t.classList.toggle('act',!!act);t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on','act'),act?6000:2600);
+}
 function schedule(){if(!raf)raf=requestAnimationFrame(draw)}
 
 /* settings */
-const pick=()=>({count:S.count,detail:S.detail,minimum:S.minimum,line:S.line,number:S.number,palette:S.palette,view:S.view,paper:S.paper,tab:S.tab});
+const pick=()=>({count:S.count,detail:S.detail,minimum:S.minimum,line:S.line,number:S.number,palette:S.palette,view:S.view,paper:S.paper,tab:S.tab,mode:S.mode});
 function remember(){try{localStorage.setItem(KEY,JSON.stringify(pick()))}catch(e){}}
 function applySettings(o){
   if(!o||typeof o!=='object')return;
@@ -611,6 +788,7 @@ function applySettings(o){
   if(VIEWS.includes(o.view))S.view=o.view;
   if(o.paper==='Letter'||o.paper==='Tabloid')S.paper=o.paper;
   if(TABS.includes(o.tab))S.tab=o.tab;
+  if(o.mode==='book')S.mode='book';
   S.palette=Array.isArray(o.palette)&&o.palette.length>=2&&o.palette.length<=24&&o.palette.every(isHex)?o.palette.map(s=>s.toLowerCase()):null;
 }
 function panes(){for(const p of document.querySelectorAll('.pane'))p.classList.toggle('on',p.dataset.pane===S.tab)}
@@ -818,15 +996,15 @@ async function makePdf(){
   return doc.output('blob');
 }
 function outlinePng(){const s=2,c=mk(R.w*s,R.h*s),x=c.getContext('2d');x.setTransform(s,0,0,s,0,0);drawOutline(x,s,true);return blob(c)}
-async function save(name,make){
-  if(!downloads||!R)return;
-  const sh=$('sheet');sh.classList.add('busy');
-  try{const d=await make();await downloads.save({filename:name,data:d});toast('Saved '+name);closeSheet()}
+async function save(name,make,sh=$('sheet'),close=closeSheet){
+  if(!downloads)return;
+  sh.classList.add('busy');
+  try{const d=await make();await downloads.save({filename:name,data:d});toast('Saved '+name);close()}
   catch(e){const k=e&&e.code;
     if(k==='declined');
     else if(k==='rate_limited')toast('One moment, then try again');
     else if(k==='host_unavailable')toast('Open this page in a browser to save files');
-    else if(k==='unavailable'||k==='not_granted'||k==='capability_disabled'||k==='capability_removed'){downloads=null;$('save').hidden=true;closeSheet();toast('Saving files is not available here')}
+    else if(k==='unavailable'||k==='not_granted'||k==='capability_disabled'||k==='capability_removed'){downloads=null;$('save').hidden=true;close();toast('Saving files is not available here')}
     else toast(e&&e.message||'Could not save the file')}
   finally{sh.classList.remove('busy')}
 }
@@ -991,13 +1169,17 @@ function findSwatches(){
   else{pots=suggest(sugN);toast('No clear swatches, so these are the main colors instead')}
   renderPots();
 }
-function openChart(){
-  if(!pots.length&&S.palette)pots=S.palette.map(hex=>({hex}));
+// The gift book opens the same sheet with {paints, use, from} to pick paints for the whole book.
+let chartFor=null;
+function openChart(o){
+  chartFor=o&&o.use?o:null;
+  if(chartFor)pots=o.paints.map(hex=>({hex}));
+  else if(!pots.length&&S.palette)pots=S.palette.map(hex=>({hex}));
   potSel=-1;renderPots();
   $('chartScrim').hidden=false;
   (chartReady?$('detect'):$('chartPick')).focus();
 }
-function closeChart(){if(cropping)cropEnd(false);$('chartScrim').hidden=true;$('chartOpen').focus()}
+function closeChart(){if(cropping)cropEnd(false);$('chartScrim').hidden=true;(chartFor?chartFor.from:$('chartOpen')).focus();if(chartFor){chartFor=null;pots=[];potSel=-1}}
 $('chartOpen').onclick=openChart;
 $('chartPick').onclick=$('chartNew').onclick=()=>$('chartFile').click();
 $('chartFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)loadChart(f)};
@@ -1020,6 +1202,7 @@ $('detect').onclick=()=>{if(!chartReady)return;potSel=-1;findSwatches()};
 $('suggest').onclick=()=>{if(!chartReady)return;potSel=-1;pots=suggest(sugN);renderPots();if(pots.length<sugN)toast(`Found ${pots.length} distinct colors`)};
 $('chartApply').onclick=()=>{
   if(pots.length<2)return;
+  if(chartFor){const o=chartFor,p=pots.map(p=>p.hex);closeChart();o.use(p);return}
   S.palette=pots.map(p=>p.hex);S.sel=-1;sync();remember();convert();closeChart();
   toast(`Using your ${S.palette.length} paints`);
 };
@@ -1118,8 +1301,24 @@ seg('view','view',()=>{chrome();schedule()});
 seg('detail','detail',convert);
 seg('paper','paper',()=>{});
 seg('tabs','tab',panes);
+const inBook=()=>S.mode==='book';
+function intake(files){
+  if(!files.length)return;
+  if(chartOpen())loadChart(files[0]);else if(inBook())window.PBN.book?.add(files);else loadFile(files[0]);
+}
 $('upload').onclick=$('upload2').onclick=()=>$('file').click();
-$('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)loadFile(f)};
+$('file').onchange=e=>{const f=[...e.target.files];e.target.value='';intake(f)};
+function setMode(m){
+  S.mode=m;remember();closeSheet();
+  document.body.dataset.mode=m;$('photoMain').hidden=m==='book';$('bookMain').hidden=m!=='book';
+  for(const el of document.querySelectorAll('.modes'))mark(el,m);
+  $('file').multiple=m==='book';
+  $('upload').title=m==='book'?'Upload photos to your book':'Upload a photo';
+  scrollTo(0,0);
+  if(m==='book')window.PBN.book?.open();else schedule();
+}
+for(const el of document.querySelectorAll('.modes'))el.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.dataset.v!==S.mode)setMode(b.dataset.v)});
+$('toBook').onclick=()=>{const c=src&&src.photo,n=src&&src.name;setMode('book');if(c)window.PBN.book?.addCanvas(c,n)};
 $('zin').onclick=()=>setZoom(ZOOMS.find(z=>z>S.zoom+.01)??6);
 $('zout').onclick=()=>setZoom([...ZOOMS].reverse().find(z=>z<S.zoom-.01)??1);
 scroller.addEventListener('wheel',e=>{if(!(e.ctrlKey||e.metaKey)||!R)return;e.preventDefault();setZoom(S.zoom*Math.exp(-e.deltaY*.01))},{passive:false});
@@ -1157,13 +1356,21 @@ $('dlFilled').onclick=()=>save(base()+'-filled.png',()=>blob(R.fc));
 addEventListener('dragenter',e=>{if([...(e.dataTransfer?.types||[])].includes('Files')){dragN++;document.body.classList.add('dragging')}});
 addEventListener('dragleave',()=>{if(--dragN<=0){dragN=0;document.body.classList.remove('dragging')}});
 addEventListener('dragover',e=>e.preventDefault());
-addEventListener('drop',e=>{e.preventDefault();dragN=0;document.body.classList.remove('dragging');const f=[...(e.dataTransfer?.files||[])].find(f=>f.type.startsWith('image/'));if(f)(chartOpen()?loadChart:loadFile)(f)});
-addEventListener('paste',e=>{const f=[...(e.clipboardData?.files||[])].find(f=>f.type.startsWith('image/'));if(f){e.preventDefault();(chartOpen()?loadChart:loadFile)(f)}});
+addEventListener('drop',e=>{e.preventDefault();dragN=0;document.body.classList.remove('dragging');intake([...(e.dataTransfer?.files||[])].filter(f=>f.type.startsWith('image/')))});
+addEventListener('paste',e=>{const f=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith('image/'));if(f.length){e.preventDefault();intake(f)}});
 const sizer=new ResizeObserver(schedule);sizer.observe($('view'));
 const hdr=document.querySelector('claude-header'),hdrSizer=new ResizeObserver(()=>document.documentElement.style.setProperty('--hh',hdr.offsetHeight+'px'));hdrSizer.observe(hdr);
 addEventListener('resize',schedule);
 
 window.claude?.use?.('downloads')?.then(d=>{downloads=d||null;$('save').hidden=!downloads}).catch(()=>{});
+// Outside claude.ai, such as a copy you host or run locally, use a normal browser download.
+if(!window.claude&&self===top){
+  downloads={save:async({filename,data})=>{const a=document.createElement('a'),u=URL.createObjectURL(data);a.href=u;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(u),6e4)}};
+  $('save').hidden=false;
+}
+
+/* what the gift book (book.js) borrows from this script */
+window.PBN={$,mk,fitCanvas,data,loadImg,hexRgb,lum,clamp,isHex,toast,mark,fillRange,loadPdf,openChart,setMode,save,canSave:()=>!!downloads,photo:()=>src,worker:$('wsrc').textContent,pick:()=>$('upload').onclick()};
 
 /* boot, keeping settings and the uploaded photo across a page refresh */
 const hot=window.claude?.hot;
@@ -1172,6 +1379,7 @@ async function start(d){
   d=d||{};
   let saved=null;try{saved=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
   applySettings(d.s||saved);sync();chrome();
+  if(inBook())setMode('book');
   if(d.photo){try{if(prepare(await loadImg(d.photo),d.name||'Your photo',true))return}catch(e){}}
   try{prepare(await loadImg('sample.jpg'),'Sample photo',false)}
   catch(e){setBusy(0);$('capText').textContent='Upload a photo to begin.'}
@@ -1179,5 +1387,6 @@ async function start(d){
 hot?.ready?hot.ready(start):start(hot?.data);
 }
 </script>
+<script src="book.js"></script>
 </body>
 </html>

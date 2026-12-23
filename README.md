@@ -4,7 +4,7 @@
 
 [![Paint by Numbers: a photo shown half as a numbered outline and half filled with its 8 paint colors](browser/thumb.jpg)](https://claude.ai/artifact/QsexWTBevetwbZ3WnnPN16)
 
-Turn a photo into a numbered outline, a filled color preview and a printable two-page PDF. Use it three ways: in the browser with nothing to install, in the local studio, or from the `pbn.py` command line. All three use the same image processing; the browser version runs a JavaScript port of it.
+Turn a photo into a numbered outline, a filled color preview and a printable two-page PDF, or turn a collection of photos into a [personalized gift book](#gift-book) to print and spiral bind. Use it three ways: in the browser with nothing to install, in the local studio, or from the `pbn.py` command line. All three use the same image processing; the browser version runs a JavaScript port of it.
 
 This is a standalone rebuild from a workflow description. The original script and example PDF were unavailable. The flags, image processing presets and page layout are new implementations.
 
@@ -63,7 +63,29 @@ Some Amazon pages require an interactive browser or return an error. If no galle
 
 The browser version is a multi-file Claude artifact. To update it, publish the contents of `browser/` with Claude's artifact tools, and update the `claude:search` meta tag in `index.html` when features change.
 
-## Multiphoto books
+## Gift book
+
+![A spiral-bound paint-by-numbers book with a half outlined, half painted cover](browser/book.jpg)
+
+In the browser version, switch to **Gift book** to combine up to 30 photos in one book for a print shop. Each photo gets a full-page numbered outline and a color reference sheet. You can add a cover, a personal message, painting tips, and a list of every paint with estimated amounts.
+
+- **Page format:** US Letter landscape, bound along the top 11-inch edge, printed on one side. The top margin is 0.75 inch and the others are 0.5 inch, which leaves 10 × 7.25 inches for the painting.
+- **Paintings:** Each photo is converted at its printed size. Areas too small or too thin for a small brush are merged, and numbers print at 6 points or larger. Lines and numbers are gray so paint covers them. Set colors, detail and smallest area for one painting or for all of them, drag to frame the photo, and tap anything that needs more detail. Faces are found on your device and keep more detail automatically.
+- **Paints:** All paintings share one numbered set by default. You can match a paint set you own, from hex codes or a screenshot of its chart, or give a painting its own set. Those pots are tagged with the painting number, such as 3-1.
+- **Export:** Save the complete book, separate color and grayscale files for cheaper printing, painting pages, reference sheets, the cover, the paint list, a one-page instruction sheet for the shop, or everything in one .zip.
+- **Your photos** stay on your device. The book is kept in the browser's storage, so clearing site data deletes it.
+
+Paint amounts and on-screen colors are estimates. Print one painting page and test your paints on it before you order the whole book.
+
+People who open the shared Claude link can design a book, but only the artifact's owner and people in their organization can save files there. To save files elsewhere, serve `browser/` yourself as described above.
+
+`browser/book.js` holds the editor, page layouts and exports, `browser/book.css` its styles, and `browser/book-worker.js` the print-size conversion and face finder. The screen preview and the PDF are drawn by the same layout code. To check an exported book's page size, margins, fonts, gray pages, number sizes, and that every number matches its reference color, install PyMuPDF and NumPy and run:
+
+```sh
+python verify_book.py paint-by-numbers-book.pdf
+```
+
+## Multiphoto books from the command line
 
 Run from the studio directory using the virtual environment's Python. Substitute your own paths. On Windows use .\.venv\Scripts\python.exe instead of .venv/bin/python.
 
@@ -81,7 +103,7 @@ The CLI and server use pbn.convert to generate a Result containing the pot raste
 
 The web limit is 32 MiB per upload and 50 megapixels. EXIF orientation is applied, transparency is composited on white and the Original view uses a copy up to 2400 pixels on its long side. Conversion uses 1024 pixels on the long side. The smallest or thinnest regions can have very small labels. Increase minimum size or use Tabloid if needed. Browser and PDF font rasterization can vary slightly.
 
-To rebuild from source use Node.js 22.12+ or Node.js 24 and run `npm ci` then `npm run build`. Restart the server after Python changes. Third-party notices for the compiled interface are in THIRD_PARTY.txt.
+To rebuild from source use Node.js 22.12+ or Node.js 24 and run `npm ci` then `npm run build`. Restart the server after Python changes. Third-party notices for the compiled interface are in THIRD_PARTY.txt. Notices for the gift book's fonts and face finder are in browser/fonts/OFL.txt and browser/vendor/pico-LICENSE.txt.
 
 To repeat browser verification with the virtual environment active, run these commands from studio.
 

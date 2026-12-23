@@ -1,0 +1,266 @@
+// Gift book conversion. book.js appends this to the single-photo worker in index.html, so both
+// share blur, components, merge and place. Everything here works at the printed size:
+// PPI grid pixels are one inch on paper.
+const PPI=102.4;
+onmessage=e=>{
+  const d=e.data;
+  try{
+    if(d.op==='faces')postMessage({id:d.id,faces:faces(d.gray,d.w,d.h,d.finder)});
+    else if(d.op==='palette')postMessage({id:d.id,palette:paints(d.samples,d.count)});
+    else{const r=art(d);postMessage({id:d.id,art:r},[r.pots.buffer,r.labels.buffer,r.line.buffer,r.lineAt.buffer,r.ring.buffer,r.ringAt.buffer,r.ringPot.buffer])}
+  }catch(err){postMessage({id:d.id,error:String(err&&err.message||err)})}
+};
+
+// Colors are picked and matched in OKLab with extra weight on hue, so skin never turns into gray.
+const LIN=Float32Array.from({length:256},(_,i)=>{const v=i/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});
+function lab(r,g,b,o,i){
+  const R=LIN[r],G=LIN[g],B=LIN[b];
+  const l=Math.cbrt(.4122214708*R+.5363325363*G+.0514459929*B),m=Math.cbrt(.2119034982*R+.6806995451*G+.1073969566*B),s=Math.cbrt(.0883024619*R+.2817188376*G+.6299787005*B);
+  const v=.2104542553*l+.793617785*m-.0040720468*s,t=1.170873786*v-.206; // lightness, evened out in the darks
+  o[i]=50*(t+Math.sqrt(t*t+.141269768*v));
+  o[i+1]=220*(1.9779984951*l-2.428592205*m+.4505937099*s);
+  o[i+2]=220*(.0259040371*l+.7827717662*m-.808675766*s);
+}
+const labs=colors=>{const o=new Float32Array(colors.length*3);colors.forEach((c,j)=>lab(c[0],c[1],c[2],o,j*3));return o};
+
+// Most photos in a gift book show people. Skin tones, dark to light, sit in a narrow band of hue and
+// strength, so they count for more when paints are chosen.
+function skin(L,i){const a=L[i+1]/220,b=L[i+2]/220,c=Math.hypot(a,b),t=Math.atan2(b,a)*57.3;return L[i]>26&&L[i]<92&&c>.028&&c<.125&&t>28&&t<78}
+
+// Choose a set of paints for one or many pictures: spread-out starting points, then weighted averages.
+function paints(px,count){
+  const B=4096,n=new Float64Array(B),sum=new Float64Array(B*3);
+  for(let i=0;i<px.length;i+=4){const k=(px[i]>>4)<<8|(px[i+1]>>4)<<4|px[i+2]>>4;n[k]++;for(let c=0;c<3;c++)sum[k*3+c]+=px[i+c]}
+  const S=[],W=[];for(let k=0;k<B;k++)if(n[k]){S.push([0,1,2].map(c=>Math.round(sum[k*3+c]/n[k])));W.push(n[k])}
+  const L=labs(S);
+  for(let i=0;i<S.length;i++)if(skin(L,i*3))W[i]*=4;
+  const m=S.length,near=new Float64Array(m).fill(Infinity),d2=(i,c)=>(L[i*3]-c[0])**2+(L[i*3+1]-c[1])**2+(L[i*3+2]-c[2])**2,pick=i=>[L[i*3],L[i*3+1],L[i*3+2]];
+  const C=[pick(W.indexOf(W.reduce((a,b)=>Math.max(a,b))))];
+  while(C.length<Math.min(count,m)){
+    let at=0,far=-1;for(let i=0;i<m;i++){near[i]=Math.min(near[i],d2(i,C[C.length-1]));const v=Math.sqrt(near[i])*W[i]**.4;if(v>far){far=v;at=i}}
+    C.push(pick(at));
+  }
+  let rgb=[];
+  for(let it=0;it<16;it++){
+    const acc=C.map(()=>[0,0,0,0,0,0,0]);
+    for(let i=0;i<m;i++){let j=0,bd=Infinity;for(let k=0;k<C.length;k++){const v=d2(i,C[k]);if(v<bd){bd=v;j=k}}const a=acc[j],v=W[i]**.8;for(let c=0;c<3;c++){a[c]+=L[i*3+c]*v;a[c+3]+=S[i][c]*v}a[6]+=v}
+    acc.forEach((a,j)=>{if(a[6])C[j]=[a[0]/a[6],a[1]/a[6],a[2]/a[6]]});
+    rgb=acc.filter(a=>a[6]).map(a=>[a[3]/a[6],a[4]/a[6],a[5]/a[6]]);
+  }
+  // Averages look dull, so restore a little saturation and lift the highlights, like the single-photo palette.
+  const out=[],lum=c=>.299*c[0]+.587*c[1]+.114*c[2];
+  for(const c of rgb.sort((a,b)=>lum(a)-lum(b))){
+    const mu=(c[0]+c[1]+c[2])/3,hl=Math.min(35,Math.max(0,(mu-190)*.8)),v=c.map(v=>Math.round(Math.min(255,Math.max(0,v+(v-mu)*.12+hl))));
+    // Near twins are hard to tell apart in the pot, so keep one of them.
+    const q=labs([v]);if(!out.some(o=>{const w=labs([o]);return Math.hypot(w[0]-q[0],w[1]-q[1],w[2]-q[2])<4.5}))out.push(v);
+  }
+  return out;
+}
+
+// How far a picture's colors are from the nearest paint, on average.
+function miss(px,colors){
+  const L=labs(colors),q=new Float32Array(3);let sum=0,n=0;
+  for(let p=0;p<px.length;p+=8){lab(px[p],px[p+1],px[p+2],q,0);let bd=Infinity;for(let j=0;j<L.length;j+=3)bd=Math.min(bd,(q[0]-L[j])**2+(q[1]-L[j+1])**2+(q[2]-L[j+2])**2);sum+=Math.sqrt(bd);n++}
+  return sum/n;
+}
+// True when a set made just for this picture would match it clearly better.
+function far(px,colors,limit){const m=miss(px,colors);return m>7.5&&m>1.4*miss(px,paints(px,limit))}
+
+// Pick the paints from the set that serve one picture best: drop the least missed until the limit.
+function subset(px,colors,limit){
+  const K=colors.length,n=px.length/4,L=labs(colors),D=new Float32Array(n*K),q=new Float32Array(3),wt=new Uint8Array(n);let live=colors.map((c,i)=>i);
+  for(let p=0;p<n;p++){lab(px[p*4],px[p*4+1],px[p*4+2],q,0);wt[p]=skin(q,0)?4:1;for(let j=0;j<K;j++)D[p*K+j]=(q[0]-L[j*3])**2+(q[1]-L[j*3+1])**2+(q[2]-L[j*3+2])**2}
+  while(live.length>limit){
+    const cost=new Float64Array(K);
+    for(let p=0;p<n;p++){let a=-1,x=Infinity,y=Infinity;for(const j of live){const v=D[p*K+j];if(v<x){y=x;x=v;a=j}else if(v<y)y=v}cost[a]+=(y-x)*wt[p]}
+    const drop=live.reduce((a,b)=>cost[b]<cost[a]?b:a);live=live.filter(j=>j!==drop);
+  }
+  return live;
+}
+
+// Give each pixel the most common paint in the (2r+1) square around it, which evens out ragged edges.
+function majority(pots,w,h,K,r,focus){
+  const out=pots.slice(),bins=new Int32Array(K);
+  for(let y=0;y<h;y++){
+    const y0=Math.max(0,y-r)*w,y1=Math.min(h-1,y+r)*w;
+    bins.fill(0);
+    for(let o=y0;o<=y1;o+=w)for(let x=0;x<Math.min(r,w);x++)bins[pots[o+x]]++;
+    for(let x=0;x<w;x++){
+      if(x+r<w)for(let o=y0+x+r;o<=y1+x+r;o+=w)bins[pots[o]]++;
+      if(x-r-1>=0)for(let o=y0+x-r-1;o<=y1+x-r-1;o+=w)bins[pots[o]]--;
+      const p=y*w+x;if(focus&&focus[p]>127)continue;
+      let b=pots[p],n=bins[b];for(let j=0;j<K;j++)if(bins[j]>n){n=bins[j];b=j}
+      out[p]=b;
+    }
+  }
+  return out;
+}
+
+// Pixels that belong to a solid (2r+1) square of one paint. The rest are strips thinner than that.
+function solid(pots,w,h,r){
+  const N=w*h,run=new Uint8Array(N),core=new Uint8Array(N),wide=new Uint8Array(N),ok=new Uint8Array(N);
+  for(let y=0;y<h;y++){ // rows: is every pixel within r the same paint? Past the picture's edge counts as the same.
+    const o=y*w;let s=0;
+    for(let x=0;x<w;x=s){s=x+1;while(s<w&&pots[o+s]===pots[o+x])s++;for(let i=x===0?0:x+r;i<(s===w?w:s-r);i++)run[o+i]=1}
+  }
+  for(let x=0;x<w;x++){let s=0;for(let y=0;y<h;y=s){s=y+1;if(!run[y*w+x])continue;while(s<h&&run[s*w+x]&&pots[s*w+x]===pots[y*w+x])s++;for(let i=y===0?0:y+r;i<(s===h?h:s-r);i++)core[i*w+x]=1}}
+  for(let y=0;y<h;y++){let last=-1e9;const o=y*w;for(let x=0;x<w;x++){if(core[o+x])last=x;if(x-last<=r)wide[o+x]=1}last=1e9;for(let x=w-1;x>=0;x--){if(core[o+x])last=x;if(last-x<=r)wide[o+x]=1}}
+  for(let x=0;x<w;x++){let last=-1e9;for(let y=0;y<h;y++){if(wide[y*w+x])last=y;if(y-last<=r)ok[y*w+x]=1}last=1e9;for(let y=h-1;y>=0;y--){if(wide[y*w+x])last=y;if(last-y<=r)ok[y*w+x]=1}}
+  return ok;
+}
+
+// Remove strips narrower than a brush stroke and let the paint beside them grow into the gap.
+// Inside a detail spot the limit is about half as wide.
+function brushable(pots,w,h,r,focus){
+  const N=w*h,ok=solid(pots,w,h,r);
+  if(focus){const fine=solid(pots,w,h,Math.max(1,r>>1));for(let p=0;p<N;p++)if(focus[p]>127)ok[p]=fine[p]}
+  const out=pots.slice();let edge=[];
+  for(let p=0;p<N;p++)if(ok[p])edge.push(p);
+  if(!edge.length)return out;
+  while(edge.length){
+    const next=[];
+    for(const p of edge){const x=p%w;for(let k=0;k<4;k++){const q=k===0?(x>0?p-1:-1):k===1?(x<w-1?p+1:-1):k===2?p-w:p+w;if(q>=0&&q<N&&!ok[q]){ok[q]=1;out[q]=out[p];next.push(q)}}}
+    edge=next;
+  }
+  return out;
+}
+
+function art(d){
+  const {w,h,px,small,focus,limit,sigma,minArea,minPt}=d,N=w*h;
+  let colors=d.colors||paints(small,limit);
+  const use=d.colors?subset(small,colors,limit):colors.map((c,i)=>i);
+  // Blur lightly inside detail spots and more elsewhere.
+  const b=blur(px,w,h,sigma);
+  if(focus){const f=blur(px,w,h,Math.max(.6,sigma*.45));for(let p=0;p<N;p++){const t=focus[p]/255;for(let c=0;c<3;c++)b[p*3+c]+=(f[p*3+c]-b[p*3+c])*t}}
+  let pots=new Uint8Array(N);
+  const L=labs(colors),q=new Float32Array(3);
+  for(let p=0;p<N;p++){lab(b[p*3]+.5|0,b[p*3+1]+.5|0,b[p*3+2]+.5|0,q,0);let bj=0,bd=Infinity;for(const j of use){const v=(q[0]-L[j*3])**2+(q[1]-L[j*3+1])**2+(q[2]-L[j*3+2])**2;if(v<bd){bd=v;bj=j}}pots[p]=bj}
+  pots=majority(pots,w,h,colors.length,d.tidy,focus);
+  pots=majority(brushable(pots,w,h,d.brush,focus),w,h,colors.length,d.brush,focus);
+  const spot=ids=>{ // share of each region that lies in a detail spot
+    if(!focus)return null;
+    let n=0;for(let p=0;p<N;p++)if(ids[p]>n)n=ids[p];
+    const s=new Float64Array(n+1),c=new Float64Array(n+1);for(let p=0;p<N;p++){s[ids[p]]+=focus[p];c[ids[p]]++}
+    return s.map((v,i)=>c[i]?v/c[i]/255:0);
+  };
+  // A region that stands out from its surroundings, such as an eye, may be smaller than a faint one.
+  const areaPx=minArea*PPI*PPI;
+  let f=spot(components(pots,w,h).ids);
+  pots=merge(pots,w,h,areaPx*1.2,colors,(u,size,dist)=>size>=areaPx*(1.2-.75*Math.min(1,Math.max(0,(dist-25)/70)))*(f?1-.6*f[u]:1));
+  // Then make sure every number fits at a readable size; fold in slivers where none does.
+  const room=(s,n)=>s/(n>9?1.25:1.7)*(n>9?1.6:2.15)*72/PPI; // point size that fits the widest spot, for the narrow digits font
+  let labels;
+  for(let round=0;round<9;round++){
+    const L=place(pots,w,h),n=L.values.length-1,thin=new Uint8Array(n+1),size0=new Float64Array(n+1);
+    labels=L.labels;f=spot(L.ids);let any=0;
+    for(let i=0;i<labels.length;i+=5){const r=labels[i+4],need=f&&f[r]>.5?Math.min(minPt,6):minPt;if(room(labels[i+3],labels[i+2])<need&&n>1){thin[r]=1;any=1}}
+    if(!any||round===8)break;
+    for(let p=0;p<N;p++)size0[L.ids[p]]++;
+    pots=merge(pots,w,h,Infinity,colors,(u,size)=>!thin[u]||size!==size0[u]);
+  }
+  if(!d.colors){ // number the picture's own paints without gaps
+    const map=new Map();for(let j=0;j<colors.length;j++)if(pots.includes(j))map.set(j,map.size);
+    for(let p=0;p<N;p++)pots[p]=map.get(pots[p]);
+    for(let i=0;i<labels.length;i+=5)labels[i+2]=map.get(labels[i+2]-1)+1;
+    colors=colors.filter((c,j)=>map.has(j));
+  }
+  // Labels become x, y, number, point size at print size.
+  const tags=new Float32Array(labels.length/5*4);let low=Infinity;
+  for(let i=0,o=0;i<labels.length;i+=5,o+=4){tags[o]=labels[i];tags[o+1]=labels[i+1];tags[o+2]=labels[i+2];const s=Math.min(9,Math.max(5,room(labels[i+3],labels[i+2])));tags[o+3]=s;if(s<low)low=s}
+  const area=new Array(colors.length).fill(0);for(let p=0;p<N;p++)area[pots[p]]+=1/PPI/PPI;
+  return {w,h,pots,labels:tags,regions:tags.length/4,smallest:low,far:!!d.colors&&far(small,use.map(j=>colors[j]),limit),area,colors,...shapes(pots,w,h,d.smooth)};
+}
+
+// Turn the grid into smooth shared curves. Each edge between two regions is traced once, smoothed and
+// simplified, then used both as an outline and as the border of the two color shapes it separates.
+function shapes(pots,w,h,rounds){
+  const W=w+1,P=W*(h+1),adj=new Int32Array(P*4),deg=new Uint8Array(P),at=(x,y)=>x<0||y<0||x>=w||y>=h?255:pots[y*w+x];
+  const link=(a,b)=>{adj[a*4+deg[a]++]=b;adj[b*4+deg[b]++]=a};
+  for(let y=0;y<=h;y++)for(let x=0;x<w;x++)if(at(x,y-1)!==at(x,y))link(y*W+x,y*W+x+1);
+  for(let y=0;y<h;y++)for(let x=0;x<=w;x++)if(at(x-1,y)!==at(x,y))link(y*W+x,(y+1)*W+x);
+  const stop=new Uint8Array(P);for(let p=0;p<P;p++)if(deg[p]&&deg[p]!==2)stop[p]=1;
+  for(const p of[0,w,h*W,h*W+w])stop[p]=1;
+  const take=a=>{const b=adj[a*4+(--deg[a])],o=b*4,dg=deg[b];for(let j=0;j<dg;j++)if(adj[o+j]===a){adj[o+j]=adj[o+dg-1];break}deg[b]--;return b};
+  const arcs=[];
+  const walk=s=>{while(deg[s]){
+    const pts=[s];let a=s;while(deg[a]){a=take(a);pts.push(a);if(stop[a]||a===s)break}
+    const m=Math.min(pts[0],pts[1]),x=m%W,y=(m/W)|0,flat=Math.abs(pts[0]-pts[1])===1;
+    arcs.push({a:pts[0],b:pts[pts.length-1],u:flat?at(x,y-1):at(x-1,y),v:at(x,y),xy:curve(pts.map(p=>p%W),pts.map(p=>(p/W)|0),!stop[s]&&a===s,rounds)});
+  }};
+  for(let p=0;p<P;p++)if(stop[p])walk(p);
+  for(let p=0;p<P;p++)if(deg[p])walk(p);
+  const line=[],lineAt=[0],ring=[],ringAt=[0],ringPot=[];
+  for(const c of arcs)if(c.u!==255&&c.v!==255){for(const v of c.xy)line.push(v);lineAt.push(line.length/2)}
+  const by=new Map();
+  for(const c of arcs)for(const k of[c.u,c.v])if(k!==255){if(!by.has(k))by.set(k,[]);by.get(k).push(c)}
+  for(const [pot,list] of [...by].sort((a,b)=>a[0]-b[0])){
+    const ends=new Map(),used=new Set(),add=(p,c)=>{if(!ends.has(p))ends.set(p,[]);ends.get(p).push(c)};
+    for(const c of list){add(c.a,c);if(c.b!==c.a)add(c.b,c)}
+    for(const first of list){
+      if(used.has(first))continue;
+      used.add(first);for(const v of first.xy)ring.push(v);
+      let end=first.b;
+      while(end!==first.a){
+        const c=ends.get(end).find(c=>!used.has(c)&&c.a!==c.b);if(!c)break;
+        used.add(c);const m=c.xy.length/2;
+        if(c.a===end){for(let i=1;i<m;i++)ring.push(c.xy[2*i],c.xy[2*i+1]);end=c.b}
+        else{for(let i=m-2;i>=0;i--)ring.push(c.xy[2*i],c.xy[2*i+1]);end=c.a}
+      }
+      ringAt.push(ring.length/2);ringPot.push(pot);
+    }
+  }
+  return {line:new Float32Array(line),lineAt:new Uint32Array(lineAt),ring:new Float32Array(ring),ringAt:new Uint32Array(ringAt),ringPot:new Uint8Array(ringPot)};
+}
+
+// Round off pixel steps with fixed ends, or all the way around for a closed loop, then drop points on straight runs.
+function curve(X,Y,loop,rounds){
+  const n=X.length;
+  if(n>2)for(let k=0;k<rounds;k++){
+    const x=X.slice(),y=Y.slice();
+    for(let i=1;i<n-1;i++){X[i]=(2*x[i]+x[i-1]+x[i+1])/4;Y[i]=(2*y[i]+y[i-1]+y[i+1])/4}
+    if(loop){X[0]=X[n-1]=(2*x[0]+x[1]+x[n-2])/4;Y[0]=Y[n-1]=(2*y[0]+y[1]+y[n-2])/4}
+  }
+  const keep=new Uint8Array(n),st=[];keep[0]=keep[n-1]=1;
+  if(loop&&n>4){const m=n>>1;keep[m]=1;st.push([0,m],[m,n-1])}else st.push([0,n-1]);
+  while(st.length){
+    const [a,b]=st.pop(),dx=X[b]-X[a],dy=Y[b]-Y[a],len=Math.hypot(dx,dy);let far=.1,at=-1;
+    for(let i=a+1;i<b;i++){const t=len?Math.abs(dx*(Y[i]-Y[a])-dy*(X[i]-X[a]))/len:Math.hypot(X[i]-X[a],Y[i]-Y[a]);if(t>far){far=t;at=i}}
+    if(at>0){keep[at]=1;st.push([a,at],[at,b])}
+  }
+  const out=[];for(let i=0;i<n;i++)if(keep[i])out.push(X[i],Y[i]);
+  return out;
+}
+
+/* Finds faces so they can keep more detail. Adapted from pico.js by Nenad Markus (MIT, see vendor/pico-LICENSE.txt).
+   `finder` holds many small decision trees; a square that passes all of them is a face. */
+function faces(px,w,h,finder){
+  const v=new DataView(finder.buffer,finder.byteOffset,finder.byteLength),leaf=1<<v.getInt32(8,true),n=v.getInt32(12,true),depth=Math.log2(leaf),trees=[];
+  for(let t=0,p=16;t<n;t++){trees.push(p-4);p+=4*leaf-4+4*leaf+4} // node tests, leaf scores, then the score needed to go on
+  const at=(r,c,s)=>{
+    r*=256;c*=256;let sum=0,need=0;
+    for(const p of trees){
+      let i=1;
+      for(let d=0;d<depth;d++){const q=p+4*i,a=k=>v.getInt8(q+k)*s;i=2*i+(px[(r+a(0)>>8)*w+(c+a(1)>>8)]<=px[(r+a(2)>>8)*w+(c+a(3)>>8)])}
+      sum+=v.getFloat32(p+4*leaf+4*(i-leaf),true);need=v.getFloat32(p+8*leaf,true);
+      if(sum<=need)return 0;
+    }
+    return sum-need;
+  };
+  let hits=[];
+  for(let s=Math.max(20,Math.min(w,h)*.05);s<=Math.min(w,h);s*=1.1){
+    const step=Math.max(1,s*.1|0),o=(s/2+1)|0;
+    for(let r=o;r<=h-o;r+=step)for(let c=o;c<=w-o;c+=step){const q=at(r,c,s);if(q>0)hits.push([c,r,s,q])}
+  }
+  // Overlapping hits are one face. A real face is found many times, so weak groups are dropped.
+  hits.sort((a,b)=>b[3]-a[3]);const out=[];
+  while(hits.length){
+    const a=hits[0],near=[],rest=[];
+    for(const b of hits){
+      const over=k=>Math.max(0,Math.min(a[k]+a[2]/2,b[k]+b[2]/2)-Math.max(a[k]-a[2]/2,b[k]-b[2]/2)),x=over(0)*over(1);
+      (x/(a[2]*a[2]+b[2]*b[2]-x)>.2?near:rest).push(b);
+    }
+    const m=k=>near.reduce((t,b)=>t+b[k],0)/near.length;
+    out.push({x:m(0)/w,y:m(1)/h,size:m(2)/w,score:m(3)*near.length});hits=rest;
+  }
+  return out.sort((a,b)=>b.score-a.score);
+}
