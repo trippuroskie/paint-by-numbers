@@ -109,3 +109,7 @@ h4{margin:10px 2px 0;font-size:15px}
   .ptCell{font-size:13.5px}
 }
 @media(max-width:360px){.book .seg button{font-size:13.5px;padding:0 2px}.ptGrid{gap:10px 8px}}
+
+.mini{margin-left:10px;padding:5px 11px;border-radius:14px;background:var(--fill2);color:var(--ink);font-size:13px;font-weight:600;white-space:nowrap}
+.mini:active{opacity:.6}
+.row>.lbl:has(.mini){padding-top:0}

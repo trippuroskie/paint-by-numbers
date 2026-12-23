@@ -12,14 +12,14 @@ const SHEET_IN=.0135; // thickness of 270 gsm uncoated cover stock
 const ML_PER_IN2=.25; // two thin coats plus a little waste
 const MAX=30;
 const DETAIL={ // sizes on paper: area in square inches, brush width and smoothing in grid pixels
-  Simple:{sigma:3,minPt:8,tidy:4,brush:3,smooth:8,side:27},
-  Standard:{sigma:2,minPt:7,tidy:3,brush:2,smooth:6,side:20},
-  Fine:{sigma:1.2,minPt:6.5,tidy:2,brush:1,smooth:5,side:15}};
+  Simple:{soft:3,reach:20,minPt:8,tidy:4,brush:3,even:5,side:27},
+  Standard:{soft:2.2,reach:14,minPt:7,tidy:3,brush:2,even:4,side:20},
+  Fine:{soft:1.4,reach:8,minPt:6.5,tidy:2,brush:1,even:3,side:15}};
 
 /* ---------- state ---------- */
 const blank=()=>({v:1,cover:{title:'',sub:'',src:null,own:null,style:'half',split:'all',bg:null},msg:{to:'',text:'',from:''},paintings:[],
   paint:{count:null,custom:null,own:false},pages:{cover:true,message:true,guide:true,paints:true,refs:true},place:'each',line:30,num:50,
-  print:{copies:1,coil:'Black',front:true,back:true}});
+  print:{copies:1,coil:'Black',front:true,back:true},colorsFollow:true}); // paintings with no color count of their own follow the paint set
 let B=blank(),ready=false,opening=null;
 let tab='paintings',edTab='adjust',edit=null,view='outline',at=0,zoom=1,guides=false,spotSel=-1;
 let auto=[],autoKey='';               // shared paints chosen from the photos
@@ -49,6 +49,8 @@ async function restore(){
   const keep=[];
   for(const p of b.paintings){const f=await get('img:'+p.id);if(f){blobs.set(p.id,f);keep.push(p)}}
   b.paintings=keep;
+  // Books from before the color count followed the paint set all started at 12.
+  if(!o.colorsFollow)for(const p of b.paintings)if(p.colors===12)p.colors=null;
   if(b.cover.own){const f=await get('img:'+b.cover.own.id);if(f)blobs.set(b.cover.own.id,f);else{b.cover.own=null;if(b.cover.src==='own')b.cover.src=null}}
   B=b;
   const known=new Set([...blobs.keys()].map(k=>'img:'+k));
@@ -80,7 +82,7 @@ async function make(img,name,title){
   blobs.set(id,f);photos.set(id,c);await put('img:'+id,f);
   const faces=await facesIn(c),mean=k=>faces.reduce((n,f)=>n+f[k],0)/faces.length;
   return {id,name,title:title||'',date:'',place:'',note:'',ow:c.width,oh:c.height,thumb:t.toDataURL('image/jpeg',.8),
-    fit:crossLoss(r,10/7.25)>.2?'whole':'fill',turn:false,zoom:1,cx:faces.length?mean('x'):.5,cy:faces.length?mean('y')+.06:r<1.2?.4:.5,spots:faces,colors:12,detail:'Standard',min:DETAIL.Standard.side,own:B.paint.own};
+    fit:crossLoss(r,10/7.25)>.2?'whole':'fill',turn:false,zoom:1,cx:faces.length?mean('x'):.5,cy:faces.length?mean('y')+.06:r<1.2?.4:.5,spots:faces,colors:null,detail:'Standard',min:DETAIL.Standard.side,own:B.paint.own};
 }
 // The part of the photo in use (fractions) and its printed size in inches.
 function frame(p){
@@ -96,7 +98,7 @@ async function cropped(p,long,up){
   x.drawImage(c,f.x*c.width,f.y*c.height,f.w*c.width,f.h*c.height,0,0,w,h);
   return fitCanvas(t,long,up);
 }
-const spotsIn=p=>{const f=frame(p);return p.spots.map(s=>({x:(s.x-f.x)/f.w,y:(s.y-f.y)/f.h,rx:s.r/f.w,ry:s.r*p.ow/p.oh/f.h}))};
+const spotsIn=p=>{const f=frame(p);return p.spots.map(s=>({x:(s.x-f.x)/f.w,y:(s.y-f.y)/f.h,rx:s.r/f.w,ry:s.r*p.ow/p.oh/f.h,face:s.face}))};
 // Small copy for choosing paints. Detail spots count extra so a face gets the paints it needs.
 async function sample(p){
   const c=await cropped(p,220),d=data(c),w=c.width,h=c.height,out=[d];
@@ -120,7 +122,11 @@ async function startCrew(){
 function pump(){for(const w of crew)if(!w.job&&waiting.length){w.job=waiting.shift();w.k.postMessage(w.job.msg,w.job.move)}}
 const ask=(msg,move)=>new Promise((res,rej)=>{waiting.push({msg,move,res,rej});pump()});
 const frameKey=p=>JSON.stringify([p.id,frame(p),p.spots]);
-const artKey=p=>JSON.stringify([frameKey(p),p.colors,p.detail,p.min,p.own?0:B.paint.custom||auto]);
+// Colors in one painting. Until someone picks a number it follows the paints: all of an uploaded set, or about
+// two thirds of a set chosen from the photos.
+const mostColors=p=>p.own?24:Math.max(3,(B.paint.custom||auto).length||24);
+const colorsIn=p=>{const n=mostColors(p);return p.colors?Math.min(p.colors,n):p.own?12:B.paint.custom?n:Math.min(n,Math.max(12,Math.round(n*2/3)))};
+const artKey=p=>JSON.stringify([frameKey(p),colorsIn(p),p.detail,p.min,p.own?0:B.paint.custom||auto]);
 const everyone=()=>{const c=coverArt();return c&&c===B.cover.own&&B.cover.style!=='photo'?[...B.paintings,c]:B.paintings};
 const doneAll=()=>paletteDone()&&everyone().every(p=>arts.get(p.id)?.key===artKey(p));
 const sharers=()=>B.paintings.filter(p=>!p.own);
@@ -153,11 +159,12 @@ async function run(){
 }
 async function convert(p,my){
   const key=artKey(p),f=frame(p),c=await cropped(p,Math.round(Math.max(f.W,f.H)*PPI),true),w=c.width,h=c.height,S=DETAIL[p.detail],s=spotsIn(p);
-  let focus=null;
-  if(s.length){focus=new Uint8Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){let v=0;for(const q of s){const d=Math.hypot((x/w-q.x)/q.rx,(y/h-q.y)/q.ry);v=Math.max(v,d<.8?255:d<1?255*(1-d)/.2:0)}focus[y*w+x]=v}}
+  // Detail spots as a soft mask, and the ones that are faces as a second.
+  const mask=s=>{if(!s.length)return null;const m=new Uint8Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){let v=0;for(const q of s){const d=Math.hypot((x/w-q.x)/q.rx,(y/h-q.y)/q.ry);v=Math.max(v,d<.8?255:d<1?255*(1-d)/.2:0)}m[y*w+x]=v}return m};
+  const focus=mask(s),face=mask(s.filter(q=>q.face));
   const small=await sample(p),set=p.own?null:(B.paint.custom||auto).map(hexRgb),px=data(c);
   if(my!==turn)return;
-  const r=await ask({op:'art',w,h,px,small,focus,limit:p.colors,colors:set,minArea:(p.min/100)**2,sigma:S.sigma,minPt:S.minPt,tidy:S.tidy,brush:S.brush,smooth:S.smooth},[px.buffer,small.buffer]);
+  const r=await ask({op:'art',w,h,px,small,focus,face,limit:colorsIn(p),colors:set,minArea:(p.min/100)**2,soft:S.soft,reach:S.reach,minPt:S.minPt,tidy:S.tidy,brush:S.brush,smooth:S.even},[px.buffer,small.buffer]);
   if(!r||artKey(p)!==key)return;
   const a=r.art;a.key=key;a.palette=a.colors.map(toHex);a.used=[...new Set(a.ringPot)].sort((x,y)=>x-y);delete a.pots;
   arts.set(p.id,a);progress();panels();show();
@@ -627,7 +634,7 @@ function paintPane(set,own){
   $('ptAuto').hidden=$('ptMine').hidden=all;
   range('ptCount',B.paint.custom?B.paint.custom.length:paintCount(),B.paint.custom?`${B.paint.custom.length} of yours`:paintCount());$('ptCount').disabled=!!B.paint.custom;
   quiet('ptHex',B.paint.custom?B.paint.custom.join(', '):'');$('ptAutoBtn').disabled=!B.paint.custom;
-  $('ptMsg').textContent=B.paint.custom?`Using your ${B.paint.custom.length} paints in pot order.`:'Colors are picked from your photos. Paste 2 to 24 codes to use your own set instead.';
+  $('ptMsg').textContent=B.paint.custom?`Using your ${B.paint.custom.length} paints in pot order. Each painting can use all of them, and takes the closest match for each part of the photo.`:'Colors are picked from your photos. Paste 2 to 24 codes to use your own set instead.';
   const cell=(h,tag,name,v)=>`<div class="ptCell"><i style="background:${h};color:${lum(hexRgb(h))>150?'#111':'#fff'}">${tag}</i><span>${esc(name)}<small>${v}</small></span></div>`;
   let html='';
   if(!all){const u=usage(set,sharers()),nm=names(set);html+=set.map((h,i)=>cell(h,i+1,nm[i],ml(u[i].ml))).join('')}
@@ -649,11 +656,11 @@ function printPane(list){
 }
 /* editing one painting */
 function editor(){
-  const p=edit,a=arts.get(p.id),f=frame(p),most=p.own?24:Math.max(3,(B.paint.custom||auto).length||24);
+  const p=edit,a=arts.get(p.id),f=frame(p),most=mostColors(p),many=colorsIn(p);
   $('edT').textContent='Painting '+(B.paintings.indexOf(p)+1);
   mark($('edTabs'),edTab);for(const s of document.querySelectorAll('[data-ed]'))s.hidden=s.dataset.ed!==edTab;mark($('bkView'),view);
-  $('edColors').max=most;range('edColors',Math.min(p.colors,most),Math.min(p.colors,most));mark($('edDetail'),p.detail);range('edMin',p.min,(p.min/100).toFixed(2)+' in');$('edOwn').checked=p.own;
-  if(a){const n=a.regions,feel=n<130?'A relaxed painting':n<260?'A moderate painting':'A detailed painting';$('edStat').textContent=`${feel} with ${plural(n,'area')}. The smallest number prints ${(a.smallest*.711*.3528).toFixed(1)} mm tall. ${p.detail==='Fine'||n>=320?'For easier painting, choose less detail or a larger smallest area.':'Areas narrower than a small brush stroke are merged for you.'}${a.far?' The shared paints are not a close match for this photo. Its own paint set, or more shared paints, would look closer.':''}`}else $('edStat').textContent='Preparing painting';
+  $('edColors').max=most;range('edColors',many,p.colors?many:'Auto, '+many);$('edAuto').hidden=!p.colors;mark($('edDetail'),p.detail);range('edMin',p.min,(p.min/100).toFixed(2)+' in');$('edOwn').checked=p.own;
+  if(a){const n=a.regions,feel=n<130?'A relaxed painting':n<260?'A moderate painting':'A detailed painting';$('edStat').textContent=`${feel} with ${plural(n,'area')}. ${p.own?'':`It uses ${a.used.length} of the ${(B.paint.custom||auto).length} ${B.paint.custom?'paints you added':'shared paints'}. `}The smallest number prints ${(a.smallest*.711*.3528).toFixed(1)} mm tall. ${p.detail==='Fine'||n>=320?'For easier painting, choose less detail or a larger smallest area.':'Areas narrower than a small brush stroke are merged for you.'}${!a.far?'':B.paint.custom?' Your paints are not a close match for this photo, so its colors will look different. Its own paint set would look closer.':' The shared paints are not a close match for this photo. Its own paint set, or more shared paints, would look closer.'}`}else $('edStat').textContent='Preparing painting';
   mark($('edFit'),p.fit);$('edZoomRow').hidden=p.fit!=='fill';range('edZoom',Math.round(p.zoom*100),Math.round(p.zoom*100)+'%');
   $('edTurnRow').hidden=p.ow>=p.oh&&!p.turn;$('edTurn').checked=p.turn;
   const s=p.spots[spotSel]||p.spots[p.spots.length-1];$('edSpotRow').hidden=$('edNoSpots').hidden=!s;if(s)range('edSpot',Math.round(s.r*100),Math.round(s.r*100)+'%');
@@ -892,6 +899,7 @@ $('edBack').onclick=endEdit;$('edDel').onclick=()=>edit&&remove(edit);
 pickSeg('edTabs',v=>{edTab=v;upTop();if(v==='frame')view='photo';else if(view==='photo')view='outline';zoom=1;panels();show()});
 pickSeg('bkView',v=>{view=v;if(v==='photo'){edTab='frame';zoom=1}else if(edTab==='frame')edTab='adjust';panels();show()});
 const tweak=fn=>{if(!edit)return;fn(edit);persist();refresh(350);editor();show()};
+$('edAuto').onclick=()=>{edit.colors=null;change()};
 $('edColors').addEventListener('input',e=>tweak(p=>{p.colors=+e.target.value}));
 pickSeg('edDetail',v=>tweak(p=>{p.detail=v;p.min=DETAIL[v].side}));
 $('edMin').addEventListener('input',e=>tweak(p=>{p.min=+e.target.value}));

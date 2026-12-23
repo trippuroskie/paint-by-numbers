@@ -39,7 +39,7 @@ svg{flex:none}
 claude-header{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:max(10px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));background:color-mix(in srgb,var(--bg) 84%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-bottom:.5px solid var(--line);--claude-height:40px;--claude-radius:20px;--claude-font-family:-apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif}
 .brand{display:flex;align-items:center;gap:10px;margin-right:auto}
 .logo{width:34px;height:34px}
-h1{margin:0;font:600 clamp(21px,5.4vw,26px)/1.05 Fraunces,Georgia,"Times New Roman",serif;letter-spacing:-.035em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+h1{margin:0;font:600 clamp(21px,5.4vw,26px)/1.05 Fraunces,Georgia,"Times New Roman",serif;letter-spacing:-.035em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-bottom:.22em;margin-bottom:-.22em}
 .pill{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 18px;border-radius:22px;background:var(--accent);color:#fff;font-weight:600;font-size:15px;white-space:nowrap;transition:transform .15s}
 .pill:active,.btn:active,.chip:active,.story:active{transform:scale(.96)}
 /* A labeled Upload button, in a deeper pink so its white text reads clearly. */
@@ -467,7 +467,7 @@ body.dragging .chartzone{outline-color:var(--accent)}
       <div class="seg" id="edTabs" role="group" aria-label="Painting settings"><button data-v="adjust">Adjust</button><button data-v="frame">Frame</button><button data-v="memory">Memory</button></div>
       <section data-ed="adjust" class="bkPane">
         <div class="group">
-          <div class="row"><label for="edColors">Colors</label><output id="edColorsV"></output><input type="range" id="edColors" min="3" max="24"></div>
+          <div class="row"><span class="lbl"><label for="edColors">Colors</label><button class="mini" id="edAuto" aria-label="Set colors automatically" hidden>Use auto</button></span><output id="edColorsV"></output><input type="range" id="edColors" min="3" max="24"></div>
           <div class="row"><span class="lbl">Detail</span><div class="seg" id="edDetail" role="group" aria-label="Detail"><button data-v="Simple">Simple</button><button data-v="Standard">Standard</button><button data-v="Fine">Fine</button></div></div>
           <div class="row"><label for="edMin">Smallest area</label><output id="edMinV"></output><input type="range" id="edMin" min="10" max="45"></div>
           <label class="row sw"><span>Use its own paint set</span><input type="checkbox" class="switch" id="edOwn"></label>

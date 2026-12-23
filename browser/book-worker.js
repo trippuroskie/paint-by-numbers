@@ -125,13 +125,54 @@ function brushable(pots,w,h,r,focus){
   return out;
 }
 
+// Smooth away grain, fur and other fine texture but keep the edges of objects sharp, so outlines follow the
+// objects. A soft copy decides where the real edges are, then colors spread along rows and columns up to them.
+function keepEdges(px,w,h,soft,reach){
+  const N=w*h,base=blur(px,w,h,.7),ax=new Float32Array(N),ay=new Float32Array(N),row=w*3,rate=-Math.SQRT2*Math.sqrt(63)/(reach*Math.sqrt(3)*4),k=reach/60;
+  let g=blur(px,w,h,soft);
+  for(let round=0;round<3;round++){
+    const o=round<2?base.slice():base;
+    for(let y=0,p=0,i=0;y<h;y++)for(let x=0;x<w;x++,p++,i+=3){
+      if(x)ax[p]=Math.exp(rate*(1+k*(Math.abs(g[i]-g[i-3])+Math.abs(g[i+1]-g[i-2])+Math.abs(g[i+2]-g[i-1]))));
+      if(y)ay[p]=Math.exp(rate*(1+k*(Math.abs(g[i]-g[i-row])+Math.abs(g[i+1]-g[i+1-row])+Math.abs(g[i+2]-g[i+2-row]))));
+    }
+    for(let pass=0;pass<3;pass++){
+      if(pass)for(let p=0;p<N;p++){ax[p]*=ax[p];ay[p]*=ay[p]} // each pass reaches half as far
+      for(let y=0;y<h;y++){
+        const s=y*w;
+        for(let p=s+1,i=p*3;p<s+w;p++,i+=3){const a=ax[p];o[i]+=a*(o[i-3]-o[i]);o[i+1]+=a*(o[i-2]-o[i+1]);o[i+2]+=a*(o[i-1]-o[i+2])}
+        for(let p=s+w-2,i=p*3;p>=s;p--,i-=3){const a=ax[p+1];o[i]+=a*(o[i+3]-o[i]);o[i+1]+=a*(o[i+4]-o[i+1]);o[i+2]+=a*(o[i+5]-o[i+2])}
+      }
+      for(let p=w,i=row;p<N;p++,i+=3){const a=ay[p];o[i]+=a*(o[i-row]-o[i]);o[i+1]+=a*(o[i+1-row]-o[i+1]);o[i+2]+=a*(o[i+2-row]-o[i+2])}
+      for(let p=N-w-1,i=p*3;p>=0;p--,i-=3){const a=ay[p+w];o[i]+=a*(o[i+row]-o[i]);o[i+1]+=a*(o[i+1+row]-o[i+1]);o[i+2]+=a*(o[i+2+row]-o[i+2])}
+    }
+    g=o;
+  }
+  return g;
+}
+// Faces are small on paper. Deepen what is darker than the skin around it, so eyes, brows and mouths stay.
+function deepen(f,px,w,h,face){
+  let x0=w,y0=h,x1=-1,y1=-1;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(face[y*w+x]){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;y1=y}
+  if(x1<0)return;
+  const pad=24;x0=Math.max(0,x0-pad);y0=Math.max(0,y0-pad);x1=Math.min(w-1,x1+pad);y1=Math.min(h-1,y1+pad);
+  const W=x1-x0+1,H=y1-y0+1,part=new Uint8ClampedArray(W*H*4);
+  for(let y=0;y<H;y++)part.set(px.subarray(((y+y0)*w+x0)*4,((y+y0)*w+x0+W)*4),y*W*4);
+  const around=blur(part,W,H,14);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const p=(y+y0)*w+x+x0,t=face[p]/255;if(!t)continue;
+    const i=p*3,j=(y*W+x)*3,d=.3*(f[i]-around[j])+.59*(f[i+1]-around[j+1])+.11*(f[i+2]-around[j+2]),v=d*t*(d<0?.9:.22);
+    for(let c=0;c<3;c++)f[i+c]=Math.min(255,Math.max(0,f[i+c]+v));
+  }
+}
+
 function art(d){
-  const {w,h,px,small,focus,limit,sigma,minArea,minPt}=d,N=w*h;
+  const {w,h,px,small,focus,face,limit,soft,reach,minArea,minPt}=d,N=w*h;
   let colors=d.colors||paints(small,limit);
   const use=d.colors?subset(small,colors,limit):colors.map((c,i)=>i);
-  // Blur lightly inside detail spots and more elsewhere.
-  const b=blur(px,w,h,sigma);
-  if(focus){const f=blur(px,w,h,Math.max(.6,sigma*.45));for(let p=0;p<N;p++){const t=focus[p]/255;for(let c=0;c<3;c++)b[p*3+c]+=(f[p*3+c]-b[p*3+c])*t}}
+  // Smooth lightly inside detail spots and more elsewhere.
+  const b=keepEdges(px,w,h,soft,reach);
+  if(focus){const f=blur(px,w,h,Math.max(.6,soft*.41));if(face)deepen(f,px,w,h,face);for(let p=0;p<N;p++){const t=focus[p]/255;for(let c=0;c<3;c++)b[p*3+c]+=(f[p*3+c]-b[p*3+c])*t}}
   let pots=new Uint8Array(N);
   const L=labs(colors),q=new Float32Array(3);
   for(let p=0;p<N;p++){lab(b[p*3]+.5|0,b[p*3+1]+.5|0,b[p*3+2]+.5|0,q,0);let bj=0,bd=Infinity;for(const j of use){const v=(q[0]-L[j*3])**2+(q[1]-L[j*3+1])**2+(q[2]-L[j*3+2])**2;if(v<bd){bd=v;bj=j}}pots[p]=bj}
@@ -146,7 +187,7 @@ function art(d){
   // A region that stands out from its surroundings, such as an eye, may be smaller than a faint one.
   const areaPx=minArea*PPI*PPI;
   let f=spot(components(pots,w,h).ids);
-  pots=merge(pots,w,h,areaPx*1.2,colors,(u,size,dist)=>size>=areaPx*(1.2-.75*Math.min(1,Math.max(0,(dist-25)/70)))*(f?1-.6*f[u]:1));
+  pots=merge(pots,w,h,areaPx*1.2,colors,(u,size,dist)=>size>=areaPx*(1.2-.75*Math.min(1,Math.max(0,(dist-25)/70)))*(f?1-.75*f[u]:1));
   // Then make sure every number fits at a readable size; fold in slivers where none does.
   const room=(s,n)=>s/(n>9?1.25:1.7)*(n>9?1.6:2.15)*72/PPI; // point size that fits the widest spot, for the narrow digits font
   let labels;
@@ -173,7 +214,7 @@ function art(d){
 
 // Turn the grid into smooth shared curves. Each edge between two regions is traced once, smoothed and
 // simplified, then used both as an outline and as the border of the two color shapes it separates.
-function shapes(pots,w,h,rounds){
+function shapes(pots,w,h,even){
   const W=w+1,P=W*(h+1),adj=new Int32Array(P*4),deg=new Uint8Array(P),at=(x,y)=>x<0||y<0||x>=w||y>=h?255:pots[y*w+x];
   const link=(a,b)=>{adj[a*4+deg[a]++]=b;adj[b*4+deg[b]++]=a};
   for(let y=0;y<=h;y++)for(let x=0;x<w;x++)if(at(x,y-1)!==at(x,y))link(y*W+x,y*W+x+1);
@@ -185,7 +226,7 @@ function shapes(pots,w,h,rounds){
   const walk=s=>{while(deg[s]){
     const pts=[s];let a=s;while(deg[a]){a=take(a);pts.push(a);if(stop[a]||a===s)break}
     const m=Math.min(pts[0],pts[1]),x=m%W,y=(m/W)|0,flat=Math.abs(pts[0]-pts[1])===1;
-    arcs.push({a:pts[0],b:pts[pts.length-1],u:flat?at(x,y-1):at(x-1,y),v:at(x,y),xy:curve(pts.map(p=>p%W),pts.map(p=>(p/W)|0),!stop[s]&&a===s,rounds)});
+    arcs.push({a:pts[0],b:pts[pts.length-1],u:flat?at(x,y-1):at(x-1,y),v:at(x,y),xy:curve(pts.map(p=>p%W),pts.map(p=>(p/W)|0),!stop[s]&&a===s,even)});
   }};
   for(let p=0;p<P;p++)if(stop[p])walk(p);
   for(let p=0;p<P;p++)if(deg[p])walk(p);
@@ -212,13 +253,39 @@ function shapes(pots,w,h,rounds){
   return {line:new Float32Array(line),lineAt:new Uint32Array(lineAt),ring:new Float32Array(ring),ringAt:new Uint32Array(ringAt),ringPot:new Uint8Array(ringPot)};
 }
 
-// Round off pixel steps with fixed ends, or all the way around for a closed loop, then drop points on straight runs.
-function curve(X,Y,loop,rounds){
-  const n=X.length;
-  if(n>2)for(let k=0;k<rounds;k++){
-    const x=X.slice(),y=Y.slice();
-    for(let i=1;i<n-1;i++){X[i]=(2*x[i]+x[i-1]+x[i+1])/4;Y[i]=(2*y[i]+y[i-1]+y[i+1])/4}
-    if(loop){X[0]=X[n-1]=(2*x[0]+x[1]+x[n-2])/4;Y[0]=Y[n-1]=(2*y[0]+y[1]+y[n-2])/4}
+// Average along a line, then add back what that took off its bends, so shapes don't shrink. Ends stay put.
+function flow(A,loop,sd){
+  const n=A.length,m=n-1;if(n<4)return A;
+  sd=Math.max(.6,Math.min(sd,loop?m/9:m/4));
+  const r=Math.ceil(sd*3),k=new Float64Array(2*r+1);let t=0;for(let i=-r;i<=r;i++)t+=k[i+r]=Math.exp(-i*i/(2*sd*sd));
+  const pass=A=>{
+    const e=new Float64Array(n+2*r),o=new Float64Array(n);
+    for(let i=0;i<n;i++)e[i+r]=A[i];
+    for(let i=1;i<=r;i++){e[r-i]=loop?A[((m-i)%m+m)%m]:2*A[0]-e[r+i];e[r+m+i]=loop?A[i%m]:2*A[m]-e[r+m-i]}
+    for(let i=0;i<n;i++){let v=0;for(let j=0;j<=2*r;j++)v+=k[j]*e[i+j];o[i]=v/t}
+    if(!loop){o[0]=A[0];o[m]=A[m]}
+    return o;
+  };
+  const a=pass(A),b=pass(A.map((v,i)=>v-a[i]));
+  return a.map((v,i)=>v+b[i]);
+}
+// Turn pixel steps into one even stroke between corners, then drop points on straight runs.
+function curve(X,Y,loop,even){
+  let n=X.length;
+  if(n>3){
+    X=flow(Float64Array.from(X),loop,1.3);Y=flow(Float64Array.from(Y),loop,1.3);
+    // A corner turns clearly within a few steps and is the sharpest point nearby. Small loops have none.
+    const s=6,m=n-1,turn=new Float64Array(n),at=i=>loop?(i+m)%m:i,cut=[];
+    if(n>(loop?10:2)*s)for(let i=loop?0:s;i<(loop?m:n-s);i++){
+      const a=at(i-s),b=at(i+s),ux=X[i]-X[a],uy=Y[i]-Y[a],vx=X[b]-X[i],vy=Y[b]-Y[i];turn[i]=Math.abs(Math.atan2(ux*vy-uy*vx,ux*vx+uy*vy));
+    }
+    for(let i=0;i<(loop?m:n);i++)if(turn[i]>.9){let top=true;for(let j=1;j<=s;j++){const a=loop?at(i-j):Math.max(0,i-j),b=loop?at(i+j):Math.min(m,i+j);if((a!==i&&turn[a]>=turn[i])||turn[b]>turn[i])top=false}if(top)cut.push(i)}
+    if(loop&&!cut.length){X=flow(X,true,even);Y=flow(Y,true,even)}
+    else{
+      if(loop){const q=cut[0],spin=A=>Float64Array.from({length:n},(_,i)=>A[(q+i)%m]);X=spin(X);Y=spin(Y);for(let i=0;i<cut.length;i++)cut[i]-=q}
+      const ends=[0,...cut.filter(i=>i>0&&i<m),m];
+      for(let j=1;j<ends.length;j++){const a=ends[j-1],b=ends[j]+1;X.set(flow(X.slice(a,b),false,even),a);Y.set(flow(Y.slice(a,b),false,even),a)}
+    }
   }
   const keep=new Uint8Array(n),st=[];keep[0]=keep[n-1]=1;
   if(loop&&n>4){const m=n>>1;keep[m]=1;st.push([0,m],[m,n-1])}else st.push([0,n-1]);
