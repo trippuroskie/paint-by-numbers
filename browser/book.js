@@ -65,7 +65,7 @@ let finder=null;
 // Faces found on this device become detail spots, so eyes and smiles survive. Returns [] if nothing is found.
 async function facesIn(c){
   try{
-    await startCrew();finder??=new Uint8Array(await (await fetch('vendor/facefinder.bin')).arrayBuffer());
+    await startCrew();finder??=Uint8Array.from(atob((await (await fetch('vendor/facefinder.txt')).text()).trim()),c=>c.charCodeAt(0));
     const t=fitCanvas(c,640),d=data(t),gray=new Uint8Array(t.width*t.height);
     for(let i=0;i<gray.length;i++)gray[i]=.3*d[4*i]+.59*d[4*i+1]+.11*d[4*i+2];
     const r=await ask({op:'faces',gray,w:t.width,h:t.height,finder});

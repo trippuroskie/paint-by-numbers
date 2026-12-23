@@ -1,5 +1,5 @@
-facefinder.bin is the face detection cascade from pico and picojs by Nenad Markus
-(https://github.com/tehnokv/picojs). The faces() function in ../book-worker.js is adapted from pico.js.
+facefinder.txt is the face detection cascade from pico and picojs by Nenad Markus
+(https://github.com/tehnokv/picojs), stored as base64 text. The faces() function in ../book-worker.js is adapted from pico.js.
 
 MIT License
 
