@@ -114,7 +114,7 @@ def check(path):
             paintings.append((page, nums))
         if not gray:
             color.append(i + 1)
-        if swatches(page) and picture(page):
+        if not nums and swatches(page) and picture(page):  # the cover has numbers too
             refs.append(page)
     matched = total = 0
     if len(refs) == len(paintings):  # both are in book order, wherever the reference sheets are placed

@@ -13,7 +13,7 @@ const ML_PER_IN2=.25; // two thin coats plus a little waste
 const MAX=30;
 const DETAIL={ // sizes on paper: area in square inches, brush width and smoothing in grid pixels
   Simple:{soft:3,reach:20,minPt:8,tidy:4,brush:3,even:5,side:27},
-  Standard:{soft:2.2,reach:14,minPt:7,tidy:3,brush:2,even:4,side:20},
+  Standard:{soft:1.8,reach:10,minPt:7,tidy:2,brush:2,even:4,side:18},
   Fine:{soft:1.4,reach:8,minPt:6.5,tidy:2,brush:1,even:3,side:15}};
 
 /* ---------- state ---------- */
@@ -99,14 +99,12 @@ async function cropped(p,long,up){
   return fitCanvas(t,long,up);
 }
 const spotsIn=p=>{const f=frame(p);return p.spots.map(s=>({x:(s.x-f.x)/f.w,y:(s.y-f.y)/f.h,rx:s.r/f.w,ry:s.r*p.ow/p.oh/f.h,face:s.face}))};
-// Small copy for choosing paints. Detail spots count extra so a face gets the paints it needs.
+// Small copy for choosing paints, with the detail spots marked.
 async function sample(p){
-  const c=await cropped(p,220),d=data(c),w=c.width,h=c.height,out=[d];
-  const s=spotsIn(p);
-  if(s.length){const ex=[];for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(s.some(s=>((x/w-s.x)/s.rx)**2+((y/h-s.y)/s.ry)**2<1)){const q=(y*w+x)*4;for(let k=0;k<4;k++)ex.push(d[q],d[q+1],d[q+2],255)}out.push(Uint8ClampedArray.from(ex))}
-  return join(out);
+  const c=await cropped(p,220),w=c.width,h=c.height,s=spotsIn(p);let hot=null;
+  if(s.length){hot=new Uint8Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(s.some(s=>((x/w-s.x)/s.rx)**2+((y/h-s.y)/s.ry)**2<1))hot[y*w+x]=1}
+  return{px:data(c),w,h,hot};
 }
-function join(list){const o=new Uint8ClampedArray(list.reduce((n,a)=>n+a.length,0));let i=0;for(const a of list){o.set(a,i);i+=a.length}return o}
 
 /* ---------- conversions ---------- */
 let workerUrl=null;const crew=[],waiting=[],lanes=Math.max(1,Math.min(3,(navigator.hardwareConcurrency||2)-1));
@@ -123,9 +121,9 @@ function pump(){for(const w of crew)if(!w.job&&waiting.length){w.job=waiting.shi
 const ask=(msg,move)=>new Promise((res,rej)=>{waiting.push({msg,move,res,rej});pump()});
 const frameKey=p=>JSON.stringify([p.id,frame(p),p.spots]);
 // Colors in one painting. Until someone picks a number it follows the paints: all of an uploaded set, or about
-// two thirds of a set chosen from the photos.
+// five sixths of a set chosen from the photos.
 const mostColors=p=>p.own?24:Math.max(3,(B.paint.custom||auto).length||24);
-const colorsIn=p=>{const n=mostColors(p);return p.colors?Math.min(p.colors,n):p.own?12:B.paint.custom?n:Math.min(n,Math.max(12,Math.round(n*2/3)))};
+const colorsIn=p=>{const n=mostColors(p);return p.colors?Math.min(p.colors,n):p.own?16:B.paint.custom?n:Math.min(n,Math.max(12,Math.round(n*5/6)))};
 const artKey=p=>JSON.stringify([frameKey(p),colorsIn(p),p.detail,p.min,p.own?0:B.paint.custom||auto]);
 const everyone=()=>{const c=coverArt();return c&&c===B.cover.own&&B.cover.style!=='photo'?[...B.paintings,c]:B.paintings};
 const doneAll=()=>paletteDone()&&everyone().every(p=>arts.get(p.id)?.key===artKey(p));
@@ -145,7 +143,7 @@ async function run(){
     if(!paletteDone()){
       const key=wantKey(),n=paintCount(),list=[];
       for(const p of sharers()){list.push(await sample(p));if(my!==turn)return}
-      const samples=join(list),r=await ask({op:'palette',samples,count:n},[samples.buffer]);
+      const r=await ask({op:'palette',photos:list,count:n},list.map(s=>s.px.buffer));
       if(my!==turn||!r)return;
       auto=r.palette.map(toHex);autoKey=key;panels();
     }
@@ -164,7 +162,7 @@ async function convert(p,my){
   const focus=mask(s),face=mask(s.filter(q=>q.face));
   const small=await sample(p),set=p.own?null:(B.paint.custom||auto).map(hexRgb),px=data(c);
   if(my!==turn)return;
-  const r=await ask({op:'art',w,h,px,small,focus,face,limit:colorsIn(p),colors:set,minArea:(p.min/100)**2,soft:S.soft,reach:S.reach,minPt:S.minPt,tidy:S.tidy,brush:S.brush,smooth:S.even},[px.buffer,small.buffer]);
+  const r=await ask({op:'art',w,h,px,small,focus,face,limit:colorsIn(p),colors:set,minArea:(p.min/100)**2,soft:S.soft,reach:S.reach,minPt:S.minPt,tidy:S.tidy,brush:S.brush,smooth:S.even},[px.buffer,small.px.buffer]);
   if(!r||artKey(p)!==key)return;
   const a=r.art;a.key=key;a.palette=a.colors.map(toHex);a.used=[...new Set(a.ringPot)].sort((x,y)=>x-y);delete a.pots;
   arts.set(p.id,a);progress();panels();show();

@@ -6,7 +6,7 @@ onmessage=e=>{
   const d=e.data;
   try{
     if(d.op==='faces')postMessage({id:d.id,faces:faces(d.gray,d.w,d.h,d.finder)});
-    else if(d.op==='palette')postMessage({id:d.id,palette:paints(d.samples,d.count)});
+    else if(d.op==='palette')postMessage({id:d.id,palette:pool(d.photos.map(ready),d.count)});
     else{const r=art(d);postMessage({id:d.id,art:r},[r.pots.buffer,r.labels.buffer,r.line.buffer,r.lineAt.buffer,r.ring.buffer,r.ringAt.buffer,r.ringPot.buffer])}
   }catch(err){postMessage({id:d.id,error:String(err&&err.message||err)})}
 };
@@ -23,9 +23,45 @@ function lab(r,g,b,o,i){
 }
 const labs=colors=>{const o=new Float32Array(colors.length*3);colors.forEach((c,j)=>lab(c[0],c[1],c[2],o,j*3));return o};
 
-// Most photos in a gift book show people. Skin tones, dark to light, sit in a narrow band of hue and
-// strength, so they count for more when paints are chosen.
-function skin(L,i){const a=L[i+1]/220,b=L[i+2]/220,c=Math.hypot(a,b),t=Math.atan2(b,a)*57.3;return L[i]>26&&L[i]<92&&c>.028&&c<.125&&t>28&&t<78}
+// Get a photo ready to paint, the way a kit designer would: open up the shadows where a subject is hiding, give
+// flat light some contrast, and strengthen soft colors so water reads as blue and leaves as green.
+function grade(px,w,h,lift=.3,vivid=.45){
+  const N=w*h,Y=new Uint8Array(N),nx=Math.max(2,Math.round(w/Math.min(w,h)*3)),ny=Math.max(2,Math.round(h/Math.min(w,h)*3)),maps=[],o=new Uint8ClampedArray(N*4);
+  for(let p=0;p<N;p++)Y[p]=.3*px[p*4]+.59*px[p*4+1]+.11*px[p*4+2]+.5;
+  // One tone curve per tile, made from its histogram, with a cap so flat areas stay flat.
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+    const H=new Float64Array(256),x0=i*w/nx|0,x1=(i+1)*w/nx|0,y0=j*h/ny|0,y1=(j+1)*h/ny|0,n=(x1-x0)*(y1-y0)||1;
+    for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)H[Y[y*w+x]]++;
+    const cap=n/256*3;let over=0;for(let v=0;v<256;v++)if(H[v]>cap){over+=H[v]-cap;H[v]=cap}
+    const m=new Float32Array(256);let c=0;for(let v=0;v<256;v++){c+=H[v]+over/256;m[v]=c/n*255}
+    maps.push(m);
+  }
+  for(let y=0,p=0;y<h;y++){
+    const v=Math.min(ny-1,Math.max(0,(y+.5)*ny/h-.5)),j=Math.min(ny-2,v|0),fy=v-j;
+    for(let x=0;x<w;x++,p++){
+      const u=Math.min(nx-1,Math.max(0,(x+.5)*nx/w-.5)),i=Math.min(nx-2,u|0),fx=u-i,k=Y[p],q=p*4;
+      const t=(maps[j*nx+i][k]*(1-fx)+maps[j*nx+i+1][k]*fx)*(1-fy)+(maps[(j+1)*nx+i][k]*(1-fx)+maps[(j+1)*nx+i+1][k]*fx)*fy;
+      // Brightening fades out toward white, so pale water and skies keep their color.
+      const to=k+(t-k)*lift*(t>k?1-(k/255)**2:1),r=px[q],g=px[q+1],b=px[q+2],c=Math.max(r,g,b)-Math.min(r,g,b);
+      // Near grays are left alone, or white walls and dresses would take on a tint. Skin tones only get a little.
+      const warm=r>g&&g>b&&(g-b)/(r-b)>.15&&(g-b)/(r-b)<.75?.3:1,s=Math.min(2,(to+12)/(k+12))**.7*(1+vivid*warm*Math.min(1,Math.max(0,(c-8)/28))*Math.max(0,1-c/150));
+      o[q]=to+(r-k)*s;o[q+1]=to+(g-k)*s;o[q+2]=to+(b-k)*s;o[q+3]=255;
+    }
+  }
+  return o;
+}
+// A small photo copy for choosing paints. Pixels in detail spots count four times extra, so a face gets the paints it needs.
+function ready({px,w,h,hot}){
+  const g=grade(px,w,h);if(!hot)return g;
+  let n=0;for(let p=0;p<w*h;p++)n+=hot[p];
+  const o=new Uint8ClampedArray(g.length+n*16);o.set(g);let i=g.length;
+  for(let p=0;p<w*h;p++)if(hot[p])for(let k=0;k<4;k++,i+=4)o.set(g.subarray(p*4,p*4+4),i);
+  return o;
+}
+
+// Strong colors are often a small part of a photo but the part people remember, so they count for more.
+// So do skin tones, dark to light, which sit in a narrow band of hue and strength.
+function pull(L,i){const a=L[i+1]/220,b=L[i+2]/220,c=Math.hypot(a,b),t=Math.atan2(b,a)*57.3;return(1+c*18)*(L[i]>30&&L[i]<92&&c>.028&&c<.125&&t>28&&t<78?2:1)}
 
 // Choose a set of paints for one or many pictures: spread-out starting points, then weighted averages.
 function paints(px,count){
@@ -33,7 +69,7 @@ function paints(px,count){
   for(let i=0;i<px.length;i+=4){const k=(px[i]>>4)<<8|(px[i+1]>>4)<<4|px[i+2]>>4;n[k]++;for(let c=0;c<3;c++)sum[k*3+c]+=px[i+c]}
   const S=[],W=[];for(let k=0;k<B;k++)if(n[k]){S.push([0,1,2].map(c=>Math.round(sum[k*3+c]/n[k])));W.push(n[k])}
   const L=labs(S);
-  for(let i=0;i<S.length;i++)if(skin(L,i*3))W[i]*=4;
+  for(let i=0;i<S.length;i++)W[i]*=pull(L,i*3);
   const m=S.length,near=new Float64Array(m).fill(Infinity),d2=(i,c)=>(L[i*3]-c[0])**2+(L[i*3+1]-c[1])**2+(L[i*3+2]-c[2])**2,pick=i=>[L[i*3],L[i*3+1],L[i*3+2]];
   const C=[pick(W.indexOf(W.reduce((a,b)=>Math.max(a,b))))];
   while(C.length<Math.min(count,m)){
@@ -47,14 +83,33 @@ function paints(px,count){
     acc.forEach((a,j)=>{if(a[6])C[j]=[a[0]/a[6],a[1]/a[6],a[2]/a[6]]});
     rgb=acc.filter(a=>a[6]).map(a=>[a[3]/a[6],a[4]/a[6],a[5]/a[6]]);
   }
-  // Averages look dull, so restore a little saturation and lift the highlights, like the single-photo palette.
+  // Averages look dull, so restore a little saturation and lift near whites, like the single-photo palette.
   const out=[],lum=c=>.299*c[0]+.587*c[1]+.114*c[2];
   for(const c of rgb.sort((a,b)=>lum(a)-lum(b))){
-    const mu=(c[0]+c[1]+c[2])/3,hl=Math.min(35,Math.max(0,(mu-190)*.8)),v=c.map(v=>Math.round(Math.min(255,Math.max(0,v+(v-mu)*.12+hl))));
+    const mu=(c[0]+c[1]+c[2])/3,hl=Math.min(35,Math.max(0,(mu-190)*.8))*Math.max(0,1-(Math.max(...c)-Math.min(...c))/30),v=c.map(v=>Math.round(Math.min(255,Math.max(0,v+(v-mu)*.12+hl))));
     // Near twins are hard to tell apart in the pot, so keep one of them.
     const q=labs([v]);if(!out.some(o=>{const w=labs([o]);return Math.hypot(w[0]-q[0],w[1]-q[1],w[2]-q[2])<4.5}))out.push(v);
   }
   return out;
+}
+
+// One set of paints for several pictures. Each picture first names the colors it needs, so a small patch of
+// turquoise in one photo is not outvoted by the browns in all the others. Then the closest pairs are joined.
+function pool(list,count){
+  if(list.length<2)return paints(list[0],count);
+  const C=[],q=new Float32Array(3);
+  for(const px of list){
+    const c=paints(px,14),L=labs(c),n=new Float64Array(c.length);
+    for(let i=0;i<px.length;i+=4){lab(px[i],px[i+1],px[i+2],q,0);let b=0,bd=Infinity;for(let j=0;j<c.length;j++){const v=(q[0]-L[j*3])**2+(q[1]-L[j*3+1])**2+(q[2]-L[j*3+2])**2;if(v<bd){bd=v;b=j}}n[b]++}
+    c.forEach((v,j)=>{if(n[j])C.push({v,l:[L[j*3],L[j*3+1],L[j*3+2]],w:Math.sqrt(n[j]*4/px.length)})});
+  }
+  while(C.length>count){
+    let a=0,b=1,bd=Infinity;
+    for(let i=0;i<C.length;i++)for(let j=i+1;j<C.length;j++){const A=C[i],B=C[j],v=A.w*B.w/(A.w+B.w)*((A.l[0]-B.l[0])**2+(A.l[1]-B.l[1])**2+(A.l[2]-B.l[2])**2);if(v<bd){bd=v;a=i;b=j}}
+    const A=C[a],B=C[b],w=A.w+B.w,mix=k=>A[k].map((v,i)=>(v*A.w+B[k][i]*B.w)/w);C.splice(b,1);C[a]={v:mix('v'),l:mix('l'),w};
+  }
+  const lum=c=>.299*c[0]+.587*c[1]+.114*c[2];
+  return C.map(c=>c.v.map(Math.round)).sort((a,b)=>lum(a)-lum(b));
 }
 
 // How far a picture's colors are from the nearest paint, on average.
@@ -68,8 +123,8 @@ function far(px,colors,limit){const m=miss(px,colors);return m>7.5&&m>1.4*miss(p
 
 // Pick the paints from the set that serve one picture best: drop the least missed until the limit.
 function subset(px,colors,limit){
-  const K=colors.length,n=px.length/4,L=labs(colors),D=new Float32Array(n*K),q=new Float32Array(3),wt=new Uint8Array(n);let live=colors.map((c,i)=>i);
-  for(let p=0;p<n;p++){lab(px[p*4],px[p*4+1],px[p*4+2],q,0);wt[p]=skin(q,0)?4:1;for(let j=0;j<K;j++)D[p*K+j]=(q[0]-L[j*3])**2+(q[1]-L[j*3+1])**2+(q[2]-L[j*3+2])**2}
+  const K=colors.length,n=px.length/4,L=labs(colors),D=new Float32Array(n*K),q=new Float32Array(3),wt=new Float32Array(n);let live=colors.map((c,i)=>i);
+  for(let p=0;p<n;p++){lab(px[p*4],px[p*4+1],px[p*4+2],q,0);wt[p]=pull(q,0);for(let j=0;j<K;j++)D[p*K+j]=(q[0]-L[j*3])**2+(q[1]-L[j*3+1])**2+(q[2]-L[j*3+2])**2}
   while(live.length>limit){
     const cost=new Float64Array(K);
     for(let p=0;p<n;p++){let a=-1,x=Infinity,y=Infinity;for(const j of live){const v=D[p*K+j];if(v<x){y=x;x=v;a=j}else if(v<y)y=v}cost[a]+=(y-x)*wt[p]}
@@ -167,7 +222,7 @@ function deepen(f,px,w,h,face){
 }
 
 function art(d){
-  const {w,h,px,small,focus,face,limit,soft,reach,minArea,minPt}=d,N=w*h;
+  const {w,h,focus,face,limit,soft,reach,minArea,minPt}=d,N=w*h,px=grade(d.px,w,h),small=ready(d.small);
   let colors=d.colors||paints(small,limit);
   const use=d.colors?subset(small,colors,limit):colors.map((c,i)=>i);
   // Smooth lightly inside detail spots and more elsewhere.

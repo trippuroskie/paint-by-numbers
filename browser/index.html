@@ -1046,16 +1046,57 @@ function suggest(limit){
   }
   return picks.sort((a,b)=>a.order-b.order).map(p=>{const m=at.get(p.id);return {hex:toHex(p.rgb),x:(m.x+.5)/w,y:(m.y+.5)/h}});
 }
-// Find solid swatches: grow regions of smoothly varying color, drop text, outlines, shadows,
-// highlights and big panels by size and shape, then read them in rows like a chart.
-function swatches(){
-  const sc=Math.min(1,360/Math.max(chartCv.width,chartCv.height)),w=Math.max(1,Math.round(chartCv.width*sc)),h=Math.max(1,Math.round(chartCv.height*sc)),N=w*h;
+// The chart at a working size, with its plain background marked.
+function scanChart(size){
+  const sc=Math.min(1,size/Math.max(chartCv.width,chartCv.height)),w=Math.max(1,Math.round(chartCv.width*sc)),h=Math.max(1,Math.round(chartCv.height*sc)),N=w*h;
   const cx=mk(w,h).getContext('2d');cx.imageSmoothingQuality='high';cx.drawImage(chartCv,0,0,w,h);
   const px=cx.getImageData(0,0,w,h).data,D=(p,r,g,b)=>Math.hypot(px[p*4]-r,px[p*4+1]-g,px[p*4+2]-b);
   const edge=[];for(let x=0;x<w;x++)edge.push(x,(h-1)*w+x);for(let y=0;y<h;y++)edge.push(y*w,y*w+w-1);
   const bg=[0,1,2].map(k=>{const a=edge.map(p=>px[p*4+k]).sort((a,b)=>a-b);return a[a.length>>1]}),light=lum(bg)>200;
   const isBg=new Uint8Array(N);
   for(let p=0;p<N;p++)if(D(p,...bg)<22||(light&&Math.min(px[p*4],px[p*4+1],px[p*4+2])>244))isBg[p]=1;
+  return{w,h,N,px,isBg,D};
+}
+// Many charts show each paint as its own glossy dab on a plain background. Every shape of the common size is
+// then one paint, in chart order, and its color is its most frequent shade, which skips shine and shadow.
+// Look-alike paints are all kept, so pot numbers match the chart.
+function dabs(){
+  const {w,h,N,px,isBg}=scanChart(900),seen=new Uint8Array(N),st=new Int32Array(N),fit=[],like=(a,b)=>a<b*1.5&&b<a*1.5;
+  for(let s=0;s<N;s++){
+    if(isBg[s]||seen[s])continue;
+    const at=[];let top=0,x0=w,y0=h,x1=0,y1=0;seen[s]=1;st[top++]=s;
+    while(top){
+      const q=st[--top],x=q%w,y=(q/w)|0;at.push(q);
+      if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+      for(const n of[x>0?q-1:-1,x<w-1?q+1:-1,y>0?q-w:-1,y<h-1?q+w:-1])if(n>=0&&!isBg[n]&&!seen[n]){seen[n]=1;st[top++]=n}
+    }
+    const bw=x1-x0+1,bh=y1-y0+1;
+    if(at.length>=N*.0004&&at.length<=N*.1&&Math.min(bw,bh)>=10&&Math.max(bw,bh)<=4*Math.min(bw,bh)&&at.length>=.4*bw*bh)fit.push({at,bw,bh,cx:(x0+x1)/2,cy:(y0+y1)/2});
+  }
+  let set=[];for(const c of fit){const g=fit.filter(k=>like(k.bw,c.bw)&&like(k.bh,c.bh));if(g.length>set.length)set=g}
+  if(set.length<6)return[];
+  const rows=[],tall=set.map(c=>c.bh).sort((a,b)=>a-b)[set.length>>1];
+  for(const c of set.sort((a,b)=>a.cy-b.cy)){const r=rows[rows.length-1];if(r&&c.cy-r[0].cy<=tall*.5)r.push(c);else rows.push([c])}
+  // Only the last row may be short. Anything else that fits the size is decoration.
+  const most=Math.max(...rows.map(r=>r.length)),real=rows.filter((r,i)=>r.length>=most/2||i===rows.length-1);
+  if(rows.length-real.length>1)return[];
+  const list=real.flatMap(r=>r.sort((a,b)=>a.cx-b.cx)),mid=a=>a.sort((p,q)=>p-q)[a.length>>1];let plain=0;
+  for(const c of list){
+    const bins=new Map();for(const p of c.at){const k=(px[p*4]>>4)<<8|(px[p*4+1]>>4)<<4|px[p*4+2]>>4;bins.set(k,(bins.get(k)||0)+1)}
+    let best=-1,m=0;for(const [k] of bins){let n=0;for(const a of[-256,0,256])for(const b of[-16,0,16])for(const d of[-1,0,1])n+=bins.get(k+a+b+d)||0;if(n>best){best=n;m=k}}
+    const t=[(m>>8)*16+8,(m>>4&15)*16+8,(m&15)*16+8],near=c.at.filter(p=>Math.hypot(px[p*4]-t[0],px[p*4+1]-t[1],px[p*4+2]-t[2])<28);
+    c.rgb=[0,1,2].map(k=>mid(near.map(p=>px[p*4+k])));
+    if(c.at.filter(p=>Math.hypot(px[p*4]-c.rgb[0],px[p*4+1]-c.rgb[1],px[p*4+2]-c.rgb[2])<75).length>=.5*c.at.length)plain++;
+  }
+  // Bottles, cards and photos have several colors each, or all the same one. Those are not dabs.
+  const kinds=[];for(const c of list)if(!kinds.some(k=>Math.hypot(k[0]-c.rgb[0],k[1]-c.rgb[1],k[2]-c.rgb[2])<10))kinds.push(c.rgb);
+  if(plain<.75*list.length||kinds.length<.6*list.length)return[];
+  return list.map(c=>({hex:toHex(c.rgb),x:(c.cx+.5)/w,y:(c.cy+.5)/h,rx:c.bw/w/2,ry:c.bh/h/2}));
+}
+// Find solid swatches: grow regions of smoothly varying color, drop text, outlines, shadows,
+// highlights and big panels by size and shape, then read them in rows like a chart.
+function swatches(){
+  const {w,h,N,px,isBg,D}=scanChart(360);
   const lab=new Int32Array(N).fill(-1),st=new Int32Array(N),comps=[];
   for(let s=0;s<N;s++){
     if(isBg[s]||lab[s]>=0)continue;
@@ -1164,7 +1205,7 @@ async function loadChart(f){
 }
 function findSwatches(){
   handPicked=false;
-  const found=swatches();
+  const flat=swatches(),dab=dabs(),agree=dab.length===flat.length&&dab.every(d=>flat.some(f=>Math.abs(f.x-d.x)<d.rx&&Math.abs(f.y-d.y)<d.ry)),found=!agree&&dab.length>=.75*flat.length?dab:flat;
   if(found.length>24){pots=found.slice(0,24);toast(`Found ${found.length} swatches. Kept the first 24, the most a palette holds.`)}
   else if(found.length>=2){pots=found;toast(`Found ${found.length} paint swatches`)}
   else{pots=suggest(sugN);toast('No clear swatches, so these are the main colors instead')}
