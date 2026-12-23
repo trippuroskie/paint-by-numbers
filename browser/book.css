@@ -71,6 +71,10 @@ textarea.field{height:auto;padding:10px 12px;line-height:1.4;resize:vertical}
 .picks button{flex:none;width:72px;height:56px;border-radius:11px;overflow:hidden;box-shadow:0 0 0 .5px var(--line)}
 .picks img{display:block;width:100%;height:100%;object-fit:cover}
 .picks .on{box-shadow:0 0 0 3px var(--accent)}
+.picks .all{position:relative;display:flex;flex-wrap:wrap}
+.picks .all img{flex:1 1 50%;width:50%;height:50%}
+.picks .all:not(:has(img:nth-of-type(3))) img{height:100%}
+.picks .all span{position:absolute;inset:auto 0 0;padding:1px 0 2px;background:rgba(0,0,0,.58);color:#fff;font-size:13px;font-weight:600;line-height:1.3}
 .picks .new{display:grid;place-items:center;background:var(--fill2);color:var(--ink)}
 .cvDots{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 4px}
 .cvDots button{width:40px;height:40px;border-radius:50%;border:2.5px solid var(--fill);box-shadow:0 0 0 1px var(--line)}

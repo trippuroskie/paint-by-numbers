@@ -67,7 +67,7 @@ The browser version is a multi-file Claude artifact. To update it, publish the c
 
 ![A spiral-bound paint-by-numbers book with a half outlined, half painted cover](browser/book.jpg)
 
-In the browser version, switch to **Gift book** to combine up to 30 photos in one book for a print shop. Each photo gets a full-page numbered outline and a color reference sheet. You can add a cover, a personal message, painting tips, and a list of every paint with estimated amounts.
+In the browser version, switch to **Gift book** to combine up to 30 photos in one book for a print shop. Each photo gets a full-page numbered outline and a color reference sheet. The cover is a collage of every painting, half outlined and half painted, or a single photo you choose. You can add a title, a personal message, painting tips, and a list of every paint with estimated amounts.
 
 - **Page format:** US Letter landscape, bound along the top 11-inch edge, printed on one side. The top margin is 0.75 inch and the others are 0.5 inch, which leaves 10 × 7.25 inches for the painting.
 - **Paintings:** Each photo is converted at its printed size. Areas too small or too thin for a small brush are merged, and numbers print at 6 points or larger. Lines and numbers are gray so paint covers them. Set colors, detail and smallest area for one painting or for all of them, drag to frame the photo, and tap anything that needs more detail. Faces are found on your device and keep more detail automatically.

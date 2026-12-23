@@ -17,7 +17,7 @@ const DETAIL={ // sizes on paper: area in square inches, brush width and smoothi
   Fine:{sigma:1.2,minPt:6.5,tidy:2,brush:1,smooth:5,side:15}};
 
 /* ---------- state ---------- */
-const blank=()=>({v:1,cover:{title:'',sub:'',src:null,own:null,style:'half',bg:null},msg:{to:'',text:'',from:''},paintings:[],
+const blank=()=>({v:1,cover:{title:'',sub:'',src:null,own:null,style:'half',split:'all',bg:null},msg:{to:'',text:'',from:''},paintings:[],
   paint:{count:null,custom:null,own:false},pages:{cover:true,message:true,guide:true,paints:true,refs:true},place:'each',line:30,num:50,
   print:{copies:1,coil:'Black',front:true,back:true}});
 let B=blank(),ready=false,opening=null;
@@ -30,6 +30,8 @@ const plural=(n,w)=>n+' '+w+(n===1?'':'s');
 const named=p=>p.title.trim()||'Painting '+(B.paintings.indexOf(p)+1);
 const find=id=>B.paintings.find(p=>p.id===id);
 const paintsOf=p=>p.own?(arts.get(p.id)?.palette||[]):(B.paint.custom||auto);
+// With two or more paintings the cover shows all of them, unless one photo was picked for it.
+const isCollage=()=>B.paintings.length>1&&!(B.cover.src==='own'&&B.cover.own)&&!find(B.cover.src);
 const coverArt=()=>B.cover.src==='own'&&B.cover.own?B.cover.own:find(B.cover.src)||B.paintings[0];
 
 /* ---------- saved on this device ---------- */
@@ -240,11 +242,11 @@ function screen(ctx){
       for(const [k,p] of a.shape){ctx.fillStyle=ctx.strokeStyle=a.palette[k];ctx.fill(p,'evenodd');ctx.stroke(p)}
       ctx.restore();
     },
-    lines(a,b,line,num){
+    lines(a,b,line,num,thin){
       a.edge??=(()=>{const p=new Path2D();for(let i=0;i+1<a.lineAt.length;i++)trail(a.line,a.lineAt,i,p);return p})();
-      const s=grid(a,b);ctx.lineJoin=ctx.lineCap='round';ctx.lineWidth=.75/s;ctx.strokeStyle=tone(line);ctx.stroke(a.edge);
+      const s=grid(a,b);ctx.lineJoin=ctx.lineCap='round';ctx.lineWidth=(thin||.75)/s;ctx.strokeStyle=tone(line);ctx.stroke(a.edge);
       ctx.fillStyle=tone(num);ctx.textAlign='center';ctx.textBaseline='alphabetic';
-      for(let i=0;i<a.labels.length;i+=4){const z=a.labels[i+3]*PPI/72;ctx.font=fam('digits',z);ctx.fillText(a.labels[i+2],a.labels[i],a.labels[i+1]+.355*z)}
+      if(num!=null)for(let i=0;i<a.labels.length;i+=4){const z=a.labels[i+3]*PPI/72;ctx.font=fam('digits',z);ctx.fillText(a.labels[i+2],a.labels[i],a.labels[i+1]+.355*z)}
       ctx.restore();
     }};
 }
@@ -278,10 +280,11 @@ function paper(doc){
       for(const [k,p] of by){out(ink(a.palette[k])+' '+ink(a.palette[k],1));out(p.join('\n')+'\nB*')}
       out('Q');
     },
-    lines(a,b,line,num){
-      const s=grid(a,b);out(`1 J 1 j ${f3(.75/s)} w `+ink(line,1));
+    lines(a,b,line,num,thin){
+      const s=grid(a,b);out(`1 J 1 j ${f3((thin||.75)/s)} w `+ink(line,1));
       for(let i=0;i+1<a.lineAt.length;i++)out(trail(a.line,a.lineAt,i));
       out('S Q');
+      if(num==null)return;
       doc.setFont('PBN digits','normal');doc.setTextColor(num);
       const k=s/(72/PPI);
       for(let i=0;i<a.labels.length;i+=4){
@@ -299,9 +302,9 @@ const mix=(h,k)=>toHex(hexRgb(h).map(v=>Math.round(v+(255-v)*k)));
 const onDark=h=>lum(hexRgb(h))<150;
 // Backgrounds for the cover: deep shades of the colors that stand out most in it, a pale tint and white.
 function coverColors(){
-  const set=B.paint.custom||auto,c=coverArt(),a=c&&!c.own&&arts.get(c.id),all=a?a.area.reduce((n,v)=>n+v,0):1,out=[];
-  const rank=set.map((h,i)=>{const [l,u,v]=ok(hexRgb(h));return{h,l,w:Math.hypot(u,v)*Math.sqrt(.02+(a?(a.area[i]||0)/all:0))}}).filter(o=>o.l>.24&&o.l<.8).sort((a,b)=>b.w-a.w);
-  for(const o of rank){const d=deepen(o.h,.4);if(out.length<5&&!out.some(h=>gap(ok(hexRgb(h)),ok(hexRgb(d)))<.12))out.push(d)}
+  const set=B.paint.custom||auto,c=coverArt(),on=(isCollage()?B.paintings:c?[c]:[]).filter(p=>!p.own),area=set.map((h,i)=>on.reduce((n,p)=>n+(arts.get(p.id)?.area[i]||0),0)),all=area.reduce((n,v)=>n+v,0)||1,out=[];
+  const rank=set.map((h,i)=>{const [l,u,v]=ok(hexRgb(h));return{h,l,w:Math.hypot(u,v)*Math.sqrt(.02+area[i]/all)}}).filter(o=>o.l>.24&&o.l<.8).sort((a,b)=>b.w-a.w);
+  for(const o of rank){const d=deepen(o.h,.4);if(out.length<4&&!out.some(h=>gap(ok(hexRgb(h)),ok(hexRgb(d)))<.12))out.push(d)}
   const deep=out[0]||'#26424a';
   return [...(out.length?out:[deep]),mix(deep,.88),'#ffffff'];
 }
@@ -315,6 +318,48 @@ async function picture(g,p,b,style,hi){ // photo, painted, or half outline and h
   g.fills(a,upright);
   if(style==='half'){const m=b.w/2;g.clip(b.x-2,b.y-2,m+2,b.h+4);g.rect(b.x-2,b.y-2,m+2,b.h+4,{fill:255});g.lines(a,upright,gray(48),gray(62));g.unclip();g.line(b.x+m,b.y,b.x+m,b.y+b.h,{stroke:255,lw:2.5})}
 }
+/* Collage: the paintings in book order, in rows or columns that fill the box with little cropping. */
+function strips(R,W,H,gap){ // R: width over height of each picture. Returns the best split into rows for a W by H box.
+  const n=R.length;let best=null;
+  for(let k=1;k<=n;k++){
+    const goal=R.reduce((a,b)=>a+b)/k,cost=[[0]],cut=[[]]; // rows of nearly equal length, keeping the order
+    for(let r=1;r<=k;r++){cost[r]=[];cut[r]=[];for(let e=r;e<=n-(k-r);e++){let sum=0;cost[r][e]=Infinity;for(let b=e-1;b>=r-1;b--){sum+=R[b];const v=(cost[r-1][b]??Infinity)+(sum-goal)**2;if(v<cost[r][e]){cost[r][e]=v;cut[r][e]=b}}}}
+    const rows=[];for(let r=k,e=n;r>0;r--){const b=cut[r][e];rows.unshift([b,e]);e=b}
+    const tall=rows.map(([b,e])=>(W-gap*(e-b-1))/R.slice(b,e).reduce((a,v)=>a+v,0)),want=(H-gap*(k-1))/tall.reduce((a,v)=>a+v,0);
+    // Stretching a row crops its pictures, so allow a little. If the box still isn't full, the collage is smaller.
+    const st=clamp(want,.72,1.35),fill=Math.min(want/st,st/want),score=Math.abs(Math.log(st))+1.8*(1-fill)+.2*(Math.max(...tall)/Math.min(...tall)-1);
+    if(!best||score<best.score)best={score,rows,tall,st,q:Math.min(1,want/st)};
+  }
+  const {rows,tall,st,q}=best,w=W*q,out=[];let y=0;
+  rows.forEach(([b,e],r)=>{const h=tall[r]*st*q,sum=R.slice(b,e).reduce((a,v)=>a+v,0),room=w-gap*(e-b-1);let x=0;for(let i=b;i<e;i++){const v=room*R[i]/sum;out.push([x,y,v,h]);x+=v+gap}y+=h+gap});
+  return{score:best.score,w,h:y-gap,out};
+}
+function tiles(list,box,gap){
+  const R=list.map(p=>{const f=frame(p);return clamp(f.W/f.H,.62,1.9)}),rows=strips(R,box.w,box.h,gap),cols=strips(R.map(r=>1/r),box.h,box.w,gap),turned=cols.score<rows.score,o=turned?cols:rows;
+  const w=turned?o.h:o.w,h=turned?o.w:o.h,X=box.x+(box.w-w)/2,Y=box.y+(box.h-h)/2;
+  return{b:{x:X,y:Y,w,h},cells:o.out.map((c,i)=>{const [x,y,v,u]=turned?[c[1],c[0],c[3],c[2]]:c;return{p:list[i],x:X+x,y:Y+y,w:v,h:u}})};
+}
+const small=new Map(); // screen-size photos for the collage
+async function smallPhoto(p){const k=frameKey(p);if(small.get(p.id)?.k!==k){if(small.size>40)small.clear();small.set(p.id,{k,c:await cropped(p,480)})}return small.get(p.id).c}
+async function collage(g,{b,cells},style,hi){
+  const mid=b.x+b.w/2,each=B.cover.split==='each'; // one split across the collage, or one in every picture
+  for(const {p,x,y,w,h} of cells){
+    const f=frame(p),r=f.W/f.H,W=Math.max(w,h*r),H=W/r,s=spotsIn(p).filter(o=>o.x>0&&o.x<1&&o.y>0&&o.y<1),at=k=>s.reduce((n,o)=>n+o[k],0)/s.length;
+    // Cover the cell and keep faces in view.
+    const pic={x:x+clamp(w/2-(s.length?at('x'):.5)*W,w-W,0),y:y+clamp(h/2-(s.length?at('y'):.5)*H,h-H,0),w:W,h:H,turn:false},a=arts.get(p.id);
+    g.clip(x,y,w,h);
+    if(style==='photo'){const px=Math.round(Math.max(W,H)/72*hi);await g.image(px<=480?await smallPhoto(p):await cropped(p,px),pic.x,pic.y,W,H)}
+    else if(!a)g.rect(x,y,w,h,{fill:236});
+    else{
+      let left=style==='half'?clamp((each?x+w/2:mid)-x,0,w):0;const k=W/72/Math.max(f.W,f.H*r);
+      if(left<.18*w)left=0;else if(left>.82*w)left=w; // no thin slivers where the split falls near an edge
+      if(left<w){g.clip(x+left,y,w-left,h);g.fills(a,pic);g.unclip()}
+      if(left>0){g.clip(x,y,left,h);g.lines(a,pic,gray(58),k*9>=2.6?gray(64):null,Math.max(.32,.62*Math.sqrt(k)));g.rect(x+.25,y+.25,w-.5,h-.5,{stroke:gray(34),lw:.5});g.unclip()}
+      if(left>0&&left<w)g.line(x+left,y,x+left,y+h,{stroke:255,lw:each?1.6:2.5});
+    }
+    g.unclip();
+  }
+}
 async function drawCover(g,hi){
   const bg=coverBg(),dark=onDark(bg),ink=dark?'#ffffff':'#222222',soft=dark?mix(bg,.78):'#5c5c5c',{x,y,w,h}=AREA,p=coverArt();
   if(bg!=='#ffffff')g.rect(x,y,w,h,{fill:bg});
@@ -322,10 +367,11 @@ async function drawCover(g,hi){
   const step=Math.max(1,set.length/10),dots=set.length?Array.from({length:Math.min(10,set.length)},(_,i)=>set[Math.floor(i*step)]):[];
   const row=(cx,cy)=>dots.forEach((c,i)=>g.circle(cx+i*17,cy,5.5,{fill:c,stroke:'#ffffff',lw:1.2}));
   const mat=b=>g.rect(b.x-7,b.y-7,b.w+14,b.h+14,{fill:'#ffffff',...(bg==='#ffffff'?{stroke:'#d9d9d9',lw:.75}:{})});
-  if(r>=1.12){
+  const all=isCollage();
+  if(all||r>=1.12){
     const t=fitText(title,'title',38,20,620,1),s=sub?fitText(sub,'serif',16,11,600,1):null,foot=s?116:98;
-    const b=contain(r,x+60,y+32,w-120,h-32-foot-8);
-    mat(b);await picture(g,p,b,B.cover.style,hi);
+    const set=all&&tiles(B.paintings,{x:x+44,y:y+30,w:w-88,h:h-30-foot-8},4.5),b=all?set.b:contain(r,x+60,y+32,w-120,h-32-foot-8);
+    mat(b);await(all?collage(g,set,B.cover.style,hi):picture(g,p,b,B.cover.style,hi));
     let ty=y+h-foot+36;
     g.text(t.lines[0],x+(w-wide(t.lines[0],'title',t.z))/2,ty,'title',t.z,ink);
     if(s)g.text(s.lines[0],x+(w-wide(s.lines[0],'serif',s.z))/2,ty+=24,'serif',s.z,soft);
@@ -442,7 +488,7 @@ function pages(){
   if(!P.length)return out;
   const key=p=>[arts.get(p.id)?.key,p.title,p.date,p.place,p.note,p.turn,P.indexOf(p)],text=(...s)=>s.some(t=>!plain(t.replace(/\s/g,' ').normalize('NFC')));
   const ref=p=>add('ref:'+p.id,named(p)+' reference',true,(g,hi)=>drawRef(g,p,hi),()=>[key(p),p.own,frameKey(p)],p);
-  if(I.cover)add('cover','Cover',true,drawCover,()=>[B.cover,coverBg(),key(coverArt()),B.paint.custom||auto]);
+  if(I.cover)add('cover','Cover',true,drawCover,()=>[B.cover,coverBg(),(isCollage()?B.paintings:[coverArt()]).map(p=>[key(p),frameKey(p)]),B.paint.custom||auto]);
   if(I.message&&(B.msg.to+B.msg.text+B.msg.from).trim())add('msg','Message',text(B.msg.to,B.msg.text,B.msg.from),drawMessage,()=>[B.msg]);
   if(I.guide)add('guide','How to paint',false,drawGuide,()=>[]);
   if(I.paints)out.push(...paintPages());
@@ -568,9 +614,9 @@ function listing(){
 }
 function coverPane(){
   quiet('cvTitle',B.cover.title);quiet('cvSub',B.cover.sub);quiet('msTo',B.msg.to);quiet('msText',B.msg.text);quiet('msFrom',B.msg.from);
-  mark($('cvStyle'),B.cover.style);
-  const c=coverArt(),own=B.cover.own;
-  $('cvPicks').innerHTML=[...B.paintings.map(p=>[p.id,p]),...(own?[['own',own]]:[])].map(([id,p])=>`<button data-id="${id}" class="${p===c?'on':''}" aria-pressed="${p===c}" aria-label="${esc(id==='own'?'Your cover photo':named(p))}"><img src="${p.thumb}" alt=""></button>`).join('')+'<button data-id="new" class="new" aria-label="Upload a cover photo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>';
+  mark($('cvStyle'),B.cover.style);mark($('cvSplit'),B.cover.split);$('cvSplitRow').hidden=!isCollage()||B.cover.style!=='half';
+  const all=isCollage(),c=all?null:coverArt(),own=B.cover.own;
+  $('cvPicks').innerHTML=(B.paintings.length>1?`<button data-id="all" class="all${all?' on':''}" aria-pressed="${all}" aria-label="Collage of all paintings">${B.paintings.slice(0,4).map(p=>`<img src="${p.thumb}" alt="">`).join('')}<span>All</span></button>`:'')+[...B.paintings.map(p=>[p.id,p]),...(own?[['own',own]]:[])].map(([id,p])=>`<button data-id="${id}" class="${p===c?'on':''}" aria-pressed="${p===c}" aria-label="${esc(id==='own'?'Your cover photo':named(p))}"><img src="${p.thumb}" alt=""></button>`).join('')+'<button data-id="new" class="new" aria-label="Upload a cover photo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>';
   const bg=coverBg(),opts=coverColors();if(!opts.includes(bg))opts.unshift(bg);
   $('cvBg').innerHTML=opts.map(h=>`<button data-c="${h}" class="${h===bg?'on':''}" style="background:${h}" aria-pressed="${h===bg}" aria-label="Background ${h==='#ffffff'?'white':names([h])[0].toLowerCase()}"></button>`).join('');
 }
@@ -807,11 +853,12 @@ bind('cvTitle',()=>B.cover,'title');bind('cvSub',()=>B.cover,'sub');bind('msTo',
 for(const id of['cvTitle','cvSub'])$(id).addEventListener('focus',()=>jump('cover'));
 for(const id of['msTo','msText','msFrom']){$(id).addEventListener('focus',()=>jump('msg'));$(id).addEventListener('input',()=>{jump('msg');$('bkP').textContent=pages().length})}
 pickSeg('cvStyle',v=>{B.cover.style=v;change();jump('cover')});
+pickSeg('cvSplit',v=>{B.cover.split=v;change();jump('cover')});
 $('cvBg').addEventListener('click',e=>{const b=e.target.closest('button');if(b){B.cover.bg=b.dataset.c;change();jump('cover')}});
 $('cvPicks').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.id==='new'){$('coverFile').click();return}
-  B.cover.src=b.dataset.id;change();jump('cover');
+  B.cover.src=b.dataset.id==='all'?null:b.dataset.id;change();jump('cover');
 });
 $('coverFile').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;const u=URL.createObjectURL(f);
